@@ -1,0 +1,13 @@
+{
+  "name": "master-baiter",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/solve.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "typescript": "^5.7.0"
+  }
+}
