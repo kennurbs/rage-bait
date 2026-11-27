@@ -18,8 +18,8 @@ then visit http://localhost:8000.
 | Mode | Players | What happens |
 |------|---------|--------------|
 | Single player | 1 | You vs. the level. |
-| Multiplayer | 2, one keyboard | Both players have to reach the portal. If either dies, both restart. |
-| Special | 2, one keyboard | Shown as a mystery on the menu. When it starts, the players find out they're chained together: the chain is about 4 tiles long, a player standing on ground anchors a falling partner, and a dangling player can jump off the chain to climb back up. One player reaching the portal takes both through. |
+| Multiplayer | 2, one keyboard or 2 controllers | Both players have to reach the portal. If either dies, both restart. |
+| Special | 2, one keyboard or 2 controllers | Shown as a mystery on the menu. When it starts, the players find out they're chained together: the chain is about 4 tiles long, a player standing on ground anchors a falling partner, and a dangling player can jump off the chain to climb back up. One player reaching the portal takes both through. |
 
 Each mode keeps its own level progress.
 
@@ -35,54 +35,44 @@ R restarts, Esc opens level select, M mutes. On the mode screen, L picks a level
 ` (backtick) on the title or mode screen opens the **admin panel**: play any level, unlock all, god mode, slow motion (1x / 0.5x / 0.25x), and reset save data. Its settings last for the session only; levels played with unlock-all on don't save progress, and N skips the current level.
 On touch devices, on-screen buttons appear for single player. Progress and death counts are saved in `localStorage`.
 
+### Controllers
+
+Standard gamepads work out of the box (`src/console.ts` -> `js/console.js`):
+
+- **Move**: Left stick or D-pad
+- **Jump / Confirm**: A / X / D-pad Up (Start also confirms in menus)
+- **Restart / Level select on mode screen**: Y / Select (Start opens level select during play; B goes back in menus)
+- **2-player**: Controller 1 controls Player 1, Controller 2 controls Player 2 (single player uses any connected controller)
+- **Prompts & haptics**: Detects Xbox, PlayStation (`DualShock` / `DualSense`), and Nintendo (`Switch` / `Joy-Con` / `Pro Controller`) controllers for matching HUD button prompts and triggers `dual-rumble` on deaths, wins, and chain snags when supported.
+
 ## Courses
 
-Each mode has its own 10-level course and keeps its own progress.
+Each mode has its own **40-level course** (120 levels total) and keeps its own progress. Levels are lazy-loaded on demand as you play, with the next level preloaded in the background.
 
-**Single player**: classic trolls.
+**Single player**: classic trolls into endurance and mind-game gauntlets.
 
-| # | Name | Trap |
-|---|------|------|
-| 1 | Just Walk Right | floor collapses under you |
-| 2 | Mind Your Step | spikes pop up, the portal runs back to the start |
-| 3 | Low Ceiling | ceiling crusher (bait it, then climb over) |
-| 4 | Up Is Down | gravity pads and ceiling spikes |
-| 5 | Commitment Issues | the portal keeps fleeing |
-| 6 | Wrong Way | controls invert, then un-invert at the worst moment |
-| 7 | Safe Spot | crumbling floor and a fake checkpoint |
-| 8 | Behind You | saw blade chase and a last-second pit |
-| 9 | Input Lag | jumps are delayed... until they aren't |
-| 10 | The End | fake portal, fake "level complete", invisible blocks |
+| Levels | Tier | Highlights |
+|--------|------|------------|
+| 1–10 | Classics | Just Walk Right, Mind Your Step, Low Ceiling, Up Is Down, Commitment Issues, Wrong Way, Safe Spot, Behind You, Input Lag, The End |
+| 11–20 | Harder | Groundwork, Gravity Well, Saw Alley, Flip Flop, Mirror Maze, Thin Ice, The Betrayal, Crusher Gauntlet, Chaos Engine, The Reckoning |
+| 21–30 | Mind Games | Leap of Faith, Gotta Go Fast, Floor Is Lava, Short Hop, Nothing Here, Red Light, Elevator Pitch, Deja Vu, Lights Out, The Undoing |
+| 31–40 | Finals | Laser Tag, Ladder Lie, Glass Floor, Gravity Pinball, Shrink Ray, Strobe Light, Double Cross, Sawtooth, Crumble Tower, Final Exam |
 
-**Multiplayer**: co-op puzzles with stacked trolls, harder than single player. Both players must enter the portal.
+**Multiplayer**: co-op puzzles with stacked trolls. Both players must enter the portal.
 
-| # | Name | Puzzle and trolls |
-|---|------|-------------------|
-| 1 | Hold The Door | hold a plate for your partner; the portal moves behind the gate, the screen mirrors, a spike pops |
-| 2 | Boost | stand on your partner's head to climb; if you jump up top, the step retracts; controls swap; the portal dodges |
-| 3 | Angry Plate | plates hold the crushers up, then reverse; any jump makes the crushers twitch |
-| 4 | Two Keys | press two plates at once; holding one alone drops a saw on the slacker; you swap places near the portal |
-| 5 | Going Up | call the lift for each other; it slips halfway, and a jump on the shelf rocks it; the screen flips |
-| 6 | Two Lanes | one player per lane, holding each other's gates; hidden spikes; the screen flips upside down |
-| 7 | Weight Limit | one person on the bridge at a time; the first across gets swapped back to the start, and the bridge tiles drop |
-| 8 | Swap Meet | controls swap, unswap, then swap again at the spike |
-| 9 | Crate Expectations | one crate is a mimic that grows spikes; the real crate breaks once one of you is inside |
-| 10 | Trust Issues | the lift slips; the real portal moves down next to the fake one; mirror mode |
+| Levels | Tier | Highlights |
+|--------|------|------------|
+| 1–10 | Co-op Basics | Hold The Door, Boost, Angry Plate, Two Keys, Going Up, Two Lanes, Weight Limit, Swap Meet, Crate Expectations, Trust Issues |
+| 11–20 | Harder Co-op | Hot Potato, Switcheroo, Chain Reaction, Gravity Split, Detonator, The See-Saw, Mimic City, Rope-a-Dope, The Big Push, No Way Out |
+| 21–40 | Co-op Gauntlet | Laser Gate, Ladder Boost, Crate Relay, Double Lift, Speed Trap, Mirror Twins, Ceiling Walk, False Floor, Crusher Tag, Red Light Duo, Swap Elevator, Mimic Gauntlet, Headstack Hotel, Lag Swap, Split Lanes II, Bridge Collapse, Trapdoor Relay, Fakeout Plaza, Twin Saws, Co-op Finale |
 
-**Special (chained)**: built around the chain. One player reaching the portal takes both through.
+**Special (chained)**: built around the tether. One player reaching the portal takes both through.
 
-| # | Name | Puzzle and trolls |
-|---|------|-------------------|
-| 1 | Tethered | jump the collapsing pit together; the chain shrinks; two spikes in a row |
-| 2 | Haul | the climber drags the other up; jumping up top yanks your partner back down; you swap places and the chain shrinks |
-| 3 | Counterweight | a mimic crate, the real crate onto the plate, then run the gate together before it slams |
-| 4 | Lift Together | the lift changes its mind halfway; jumping in the lift sends it back down; the chain shrinks |
-| 5 | Leash | saw chase where every jump speeds up the saw; the chain stretches, then shrinks |
-| 6 | Weight Limit | the bridge holds one person; the other dangles underneath; then the screen flips |
-| 7 | Up Is Down (Together) | shared gravity flips, a hole in the ceiling, a short chain, hidden ceiling spikes |
-| 8 | Lift Off | the first plate press is a lie (spikes); press again; the pillar hiccups |
-| 9 | Crumble Run | the floor crumbles; the chain shrinks to almost nothing; you swap places mid-run |
-| 10 | The End (Together) | the portal drops onto a hidden step; the fake portal flips the world |
+| Levels | Tier | Highlights |
+|--------|------|------------|
+| 1–10 | Chained Basics | Tethered, Haul, Counterweight, Lift Together, Leash, Weight Limit, Up Is Down (Together), Lift Off, Crumble Run, The End (Together) |
+| 11–20 | Harder Chained | Short Leash, Tandem Vault, Inverse Tether, Guillotine Run, Slipknot, Fragile Unity, Twin Hazards, The Chasm Swing, Chaos Bond, Eternal Bond |
+| 21–40 | Chained Gauntlet | Tug of War, Pendulum Pit, Chain Ladder, Anchor Drop, Bungee Bounce, Speed Chain, Snag Alley, Crate Tether, Red Light Chain, Elevator Snap, Crusher Chain, Double Invert, Head Haul, Glass Chain, Gravity Zigzag, Saw Sandwich II, Lag Tether, Flip Chase, Rising Tether, Bound Forever |
 
 ## Punishment (2-player modes)
 
@@ -102,27 +92,36 @@ Each mode has its own 10-level course and keeps its own progress.
 
 ## Project layout
 
-- `index.html`, `style.css`: page shell and touch controls
-- `js/game.js`: engine (physics, collision, traps, rendering, audio, menus)
-- `js/levels.js`: level scripts; the header comment documents the level API
-- `tests/solve.js`: Playwright bot that proves all 30 levels are beatable (`node tests/solve.js multi 3` runs one level)
+- `index.html`, `style.css`: page shell and touch controls (runs directly with no build step required using the compiled `js/` files)
+- `package.json`, `tsconfig.json`: TypeScript toolchain (`strict` mode, `module: "none"`, outputs `src/` -> `js/`) and npm scripts
+- `src/`: TypeScript sources (`types.d.ts`, `helpers.ts`, `console.ts`, `game.ts`, and `singles/mode.ts`, `multi/mode.ts`, `multi/chained/mode.ts`)
+- `js/helpers.js`: compiled level API docs, mode/level registry (`registerMode`, `defineLevel`), and shared trap helpers
+- `js/console.js`: compiled gamepad/console controller input, family-aware HUD prompts (Xbox / PlayStation / Nintendo), and rumble support
+- `js/game.js`: compiled core engine (physics, collision, rendering, audio, menus, lazy level loader)
+- `js/singles/mode.js`, `js/singles/levels/`: single-player mode and 40 lazy-loaded level files
+- `js/multi/mode.js`, `js/multi/levels/`: multiplayer mode and 40 lazy-loaded level files
+- `js/multi/chained/mode.js`, `js/multi/chained/levels/`: chained ("special") mode and 40 lazy-loaded level files
+- `tests/solve.js`: Playwright bot (with Node VM fallback) that verifies lazy loading, gamepad/console support, edge cases, and solvability across all 120 levels (`npm test`, or `node tests/solve.js multi 3` for one level)
+
+### Development scripts
+
+- `npm run typecheck`: run strict TypeScript typechecking (`tsc --noEmit`)
+- `npm run build`: compile `src/**/*.ts` into `js/`
+- `npm test`: run the full Playwright verification suite (`node tests/solve.js`)
 
 ## Making levels
 
 Levels are small scripts on a 32 x 18 tile grid. Traps are just triggers:
 
 ```js
-{
-  name: 'Example',
-  build(L) {
-    L.spawn(2, 15);
-    L.block(0, 15, 32, 3);                           // floor
-    const s = L.spike(14, 15, 2, 'up', { hidden: true });
-    L.on(() => L.px > 12, () => s.pop());            // spikes pop when you get close
-    const d = L.door(28, 15);
-    L.on(() => L.near(d, 3), () => L.moveDoor(d, 3, 15, 40)); // portal flees
-  },
-}
+defineLevel('single', 1, (L) => {
+  L.spawn(2, 15);
+  L.block(0, 15, 32, 3);                           // floor
+  const s = L.spike(14, 15, 2, 'up', { hidden: true });
+  L.on(() => L.px > 12, () => s.pop());            // spikes pop when you get close
+  const d = L.door(28, 15);
+  L.on(() => L.near(d, 3), () => L.moveDoor(d, 3, 15, 40)); // portal flees
+});
 ```
 
-Levels live in `js/levels.js` as three arrays (`SINGLE`, `MULTI`, `SPECIAL`). After editing a level, update its bot policy in `tests/solve.js` and run `node tests/solve.js`.
+Add level files under `js/singles/levels/`, `js/multi/levels/`, or `js/multi/chained/levels/` and register them in the corresponding mode manifest (`src/singles/mode.ts`, `src/multi/mode.ts`, or `src/multi/chained/mode.ts`). Run `npm run build`, update the bot policy in `tests/solve.js`, and run `npm test`.

@@ -1594,11 +1594,15 @@ const run = ([onlyCourse, onlyLevel]) => {
       } catch (e) { bad.push(`${tag}: threw ${e.message}`); }
     });
   }
-  // ---- gamepad support check: deadzone, 1P/2P movement+jump, menus, and clean disconnect
+  // ---- gamepad support check: deadzone, 1P/2P movement+jump, menus, family, rumble, and clean disconnect
   if (!onlyCourse && !onlyLevel) {
     const origNav = Object.getOwnPropertyDescriptor(window, 'navigator');
-    let fakePads = [];
-    const mkPad = (btns = [], axes = [0, 0]) => ({ buttons: Array.from({ length: 16 }, (_, j) => ({ pressed: btns.includes(j), value: btns.includes(j) ? 1 : 0 })), axes });
+    let fakePads = [], rumbled = 0;
+    const mkPad = (btns = [], axes = [0, 0], extra = {}) => ({
+      buttons: Array.from({ length: 16 }, (_, j) => ({ pressed: btns.includes(j), value: btns.includes(j) ? 1 : 0 })),
+      axes,
+      ...extra,
+    });
     const setPads = (arr) => { fakePads = arr; R.pollPads(); };
     try {
       const nav = typeof navigator !== 'undefined' ? navigator : {};
@@ -1608,15 +1612,22 @@ const run = ([onlyCourse, onlyLevel]) => {
       R.load(0, 'single');
       setPads([mkPad([], [0.2, 0])]);                                    // inside deadzone
       chk('gamepad', !R.ctl[0].left && !R.ctl[0].right, 'deadzone failed');
-      setPads([mkPad([0], [0.8, 0])]);                                   // P1 right + jump
+      chk('gamepad', R.consoleInput.family === 'xbox', 'default family detection failed');
+      setPads([mkPad([0], [0.8, 0], { id: 'DualSense Wireless Controller', vibrationActuator: { playEffect() { rumbled++; return Promise.resolve('complete'); } } })]); // P1 right + jump + PS + rumble
       chk('gamepad', R.ctl[0].right && R.ctl[0].jump && R.pressedAll[0].has('jump'), '1P stick/jump failed');
+      chk('gamepad', R.consoleInput.family === 'ps' && R.consoleInput.hintPlay().includes('✕'), 'PlayStation family/hint failed');
+      R.consoleInput.rumble(0.5, 0.2, 80);
+      chk('gamepad', rumbled === 1, 'rumble did not invoke vibrationActuator');
       R.load(0, 'multi');
       setPads([mkPad([], [-0.8, 0]), mkPad([0], [0.8, 0])]);             // P1 left, P2 right + jump
       chk('gamepad', R.ctl[0].left && R.ctl[1].right && R.ctl[1].jump && R.pressedAll[1].has('jump'), '2P dual controllers failed');
+      R.consoleInput.rumble(0.3, 0.1, 60);                               // safe no-op when actuator missing
       setPads([mkPad([9])]);                                             // Start -> level select
       chk('gamepad', R.game.state === 'select', 'Start pause/select failed');
       setPads([mkPad([1])]);                                             // B -> mode select
       chk('gamepad', R.game.state === 'mode', 'B back failed');
+      setPads([mkPad([3])]);                                             // Y on mode select -> level select
+      chk('gamepad', R.game.state === 'select', 'Y level select on mode screen failed');
       setPads([]);                                                       // disconnect clears held inputs
       chk('gamepad', !R.ctl[0].left && !R.ctl[0].right && !R.ctl[1].right && !R.ctl[1].jump, 'disconnect cleanup failed');
       if (origGet) Object.defineProperty(nav, 'getGamepads', { configurable: true, value: origGet });
@@ -1633,15 +1644,26 @@ const run = ([onlyCourse, onlyLevel]) => {
 function inVm() {
   const noop = () => {}, store = {};
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop: noop, width: 50 }) });
-  const el = () => ({ style: {}, hidden: false, addEventListener: noop, querySelectorAll: () => [], getContext: () => ctx, classList: { add: noop, remove: noop }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 960, height: 540 }) });
+  const el = () => ({ width: 0, height: 0, style: {}, hidden: false, addEventListener: noop, querySelectorAll: () => [], getContext: () => ctx, classList: { add: noop, remove: noop }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 960, height: 540 }) });
   const sb = {
     console, Math, Date, Set, Map, Array, Object, String, Number, Boolean, JSON, performance: { now: () => 0 },
     innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, addEventListener: noop, requestAnimationFrame: noop,
-    matchMedia: () => ({ matches: false }), document: { getElementById: el }, location: { reload: noop },
+    matchMedia: () => ({ matches: false }), document: { getElementById: el, createElement: el, head: { appendChild: noop } }, location: { reload: noop },
     localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
   };
   sb.window = sb; vm.createContext(sb);
-  for (const f of ['levels.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, 'js', f), 'utf8'), sb, { filename: f });
+  for (const f of ['js/helpers.js', 'js/console.js', 'js/singles/mode.js', 'js/multi/mode.js', 'js/multi/chained/mode.js', 'js/game.js']) {
+    vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), sb, { filename: f });
+  }
+  for (const m of (onlyCourse ? [onlyCourse] : ['single', 'multi', 'special'])) {
+    const list = sb.LEVELS[m];
+    if (!list) continue;
+    const idxs = onlyLevel ? [+onlyLevel - 1] : list.map((_, i) => i);
+    for (const i of idxs) {
+      const def = list[i];
+      if (def) vm.runInContext(fs.readFileSync(path.join(root, def.file), 'utf8'), sb, { filename: def.file });
+    }
+  }
   return vm.runInContext('(' + run.toString() + ')', sb)([onlyCourse, onlyLevel]);
 }
 
@@ -1655,7 +1677,10 @@ function inVm() {
     page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     await page.goto('file://' + path.join(root, 'index.html'));
     await page.waitForTimeout(300);
+    const lazyOk = await page.evaluate(() => ['single', 'multi', 'special'].every((m) => window.LEVELS[m][0].build === null));
+    await page.evaluate(([c, l]) => window.__ragebait.preload(c, l ? +l : null), [onlyCourse, onlyLevel]);
     res = await page.evaluate(run, [onlyCourse, onlyLevel]);
+    res.push(lazyOk ? '[lazy] levels load on demand: won' : '[lazy] levels were preloaded instead of lazy-loaded');
     await b.close();
   } else {
     try { res = inVm(); } catch (e) { res = []; errs.push(e.stack); }
