@@ -9,33 +9,34 @@
     grav: 62, jump: 20.5, speed: 8, accG: 90, accA: 60, fric: 80,
     maxFall: 28, coyote: 0.08, buffer: 0.12, w: 0.8, h: 0.9,
   };
+  // the descent palette: dungeon stone, bone, fire-gold portal light
   const C = {
-    bg1: '#14142b', bg2: '#221f45', grid: 'rgba(255,255,255,0.035)',
-    block: '#d9d6ea', blockTop: '#ffffff', blockEdge: '#9f9ac0',
-    spike: '#ffd23f', player: '#ff4f8b', playerDark: '#c2245c', eye: '#14142b',
-    portal: '#3ee6d4', danger: '#ff3b5c', text: '#e8e6f0', dim: 'rgba(232,230,240,0.32)',
-    pad: '#a77bff', flag: '#5cff8f', saw: '#c9c9d6',
-    crate: '#c98b4a', crateDark: '#8a5a2b',
+    bg1: '#16121c', bg2: '#221b2a',
+    block: '#4a4352', blockTop: '#6d6578', blockEdge: '#6b6b78',
+    spike: '#d8ccb0', player: '#c83a4a', playerDark: '#7a1c2e', eye: '#0c080c',
+    portal: '#ffae35', danger: '#e0453a', text: '#e8dcc0', dim: 'rgba(232,220,192,0.4)',
+    pad: '#9a48ec', flag: '#5cc83a', saw: '#a8754f',
+    crate: '#8a5a2b', crateDark: '#4a2e1a',
   };
   const LINK = { orange: '#ff9f43', green: '#5cff8f', purple: '#a77bff', red: '#ff3b5c', blue: '#4fb6ff' };
-  const FONT = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
+  const FONT = '"BoldPixels", ui-monospace, monospace';
   const SKINS = [
-    { main: '#ff4f8b', dark: '#c2245c', name: 'PINK' },
-    { main: '#4fb6ff', dark: '#1f6fb5', name: 'BLUE' },
+    { main: '#c83a4a', dark: '#7a1c2e', hi: '#e8707a', plume: '#ffd23f', name: 'RED' },
+    { main: '#3a7ac8', dark: '#1c3e7a', hi: '#70a8e8', plume: '#ff8a2a', name: 'BLUE' },
   ];
   const STRIKES = 3; // deaths in one level (2-player modes) before you get sent back
   const ROPE = 4.2; // chain length in tiles (special mode)
   const MODES = [
     {
-      id: 'single', name: 'SINGLE PLAYER', sub: 'just you vs. the level', players: 1,
+      id: 'single', name: 'SINGLE PLAYER', sub: 'you vs. the level', players: 1,
       hint: '←/→ or A/D move · SPACE / ↑ / W jump'
     },
     {
-      id: 'multi', name: 'MULTIPLAYER', sub: '2 players · one keyboard', players: 2,
+      id: 'multi', name: 'MULTIPLAYER', sub: '2P · one keyboard', players: 2,
       hint: 'P1: A/D move, W jump   ·   P2: ←/→ move, ↑ jump'
     },
     {
-      id: 'special', name: 'SPECIAL', sub: '2 players · trust us', players: 2, chained: true,
+      id: 'special', name: 'SPECIAL', sub: '2P · trust us', players: 2, chained: true,
       label: 'SPECIAL (CHAINED)', hint: 'P1: A/D move, W jump   ·   P2: ←/→ move, ↑ jump'
     },
   ];
@@ -44,40 +45,89 @@
   // single-player keys stay numeric so old saves keep their per-level death counts
   const dkey = (mode, idx) => (mode === 'single' ? String(idx) : `${mode}:${idx}`);
 
-  const DEATH_LINES = [
-    'skill issue', 'did you even look?', 'the floor was lava. sort of.', 'classic.',
-    'that was on purpose, right?', 'again!', 'we saw that.', 'so close. not really.',
-    'have you tried not dying?', 'trust no tile.', 'muscle memory: 0', 'press R to cope',
-    'ouch.', 'the level says hi.', 'bold strategy.', 'noted for the highlight reel.',
-    'that one was mean, sorry. (not sorry)', 'gravity: 1, you: 0', 'certified rage moment',
-  ];
-  const TEAM_LINES = [
-    'blame your partner.', 'teamwork makes the dream... die.', 'friendship ended.',
-    'who was that?', 'that was NOT a team effort.', 'you both lose. together.',
-  ];
-  // {v} = victim, {o} = the other player
-  const BLAME_LINES = [
-    '{o}, this is on you.', '{v} is the weak link.', '{o} saw that coming.', '{v} trusted {o}. mistake.',
-    'carried by {o}? not today.', '{v} needs a new partner.', '{o} is typing an apology...',
-  ];
+  // Death messages, one pool per way of dying (see deathKind). {o} = the other player in 2-player modes.
+  const DEATH = {
+    spikes: ['spikes. the pointy end is the bad end.', 'you found the spikes. face first.', 'those spikes were right there.', 'walked onto spikes. on purpose?'],
+    ceiling: ['ceiling spikes. you jumped right in.', 'look up. the spikes were.', 'headbutted the spikes. spikes won.'],
+    popped: ['those spikes were not there a second ago.', 'the floor grew teeth.', 'surprise spikes!', 'hidden spikes. trust no tile.'],
+    saw: ['walked into a saw. it was just sitting there.', 'the saw did not even have to move.', 'you hugged a saw blade.'],
+    sawMoving: ['the saw came for you.', 'outrun by a saw blade.', 'that saw had somewhere to be. so did you.'],
+    sawBuried: ['the saw was hiding in the wall.', 'it came out of the wall. walls do that here.'],
+    laser: ['that laser was already on.', 'walked into a glowing beam. bold.', 'the beam was on. it is still on.'],
+    laserOn: ['the laser switched on. you were in it.', 'watch the beam blink. then go.', 'bad timing. well done, knight.'],
+    fell: ['the pit was not a shortcut.', 'you jumped into a hole.', 'gravity: 1, you: 0', 'missed the ledge. by a lot.'],
+    fellUp: ['you fell UP. impressive.', 'gravity flipped. you did not.', 'off into the sky. bye.'],
+    fakeFloor: ['that floor was fake.', 'not every block is a block.', 'you stood on a floor that was not there.'],
+    crumble: ['the floor dropped out from under you.', 'that ledge gave up before you did.', 'the floor left. you followed.'],
+    other: ['the level got you.', 'that one was mean. sorry. (not sorry)'],
+    crushFall: ['a block fell on you. look up next time.', 'flattened by falling stone.', 'the ceiling came down. on you.'],
+    crushGate: ['the gate closed on you.', 'caught in the gate. the gate won.'],
+    crusher: ['you stood under the big heavy thing.', 'the crusher crushed. as advertised.', 'flattened. pancake knight.'],
+    crushCrate: ['squished by a crate. a CRATE.', 'crate: 1, knight: 0'],
+    crushed: ['squished between the walls.', 'the walls closed in. so did you.', 'pinned between two blocks.'],
+    mimic: ['that was not a crate.', 'the crate bit you.', 'you touched a mimic. it touched back.'],
+    redLight: ['you moved on red.', 'red means stop.', 'it said stop. it SAW that.'],
+    restart: ['pressed R. respect.', 'self-destruct. clean.', 'starting over. wise.'],
+    chainFell: ['you both went down. together.', 'til death do you part. so, now.', 'chained to dead weight.'],
+    chainDropped: ['{o} could not hold you.', '{o} let you dangle. then drop.'],
+  };
+  // what the streak line calls each killer, when the same thing gets you 3+ times in a row
+  const KILLER = {
+    spikes: 'spikes', ceiling: 'ceiling spikes', popped: 'hidden spikes', saw: 'saw', sawMoving: 'saw', sawBuried: 'saw',
+    laser: 'laser', laserOn: 'laser', fell: 'pit', fellUp: 'sky', fakeFloor: 'fake floor', crumble: 'falling floor',
+    crushFall: 'falling block', crushGate: 'gate', crusher: 'crusher', crushCrate: 'crate', crushed: 'walls', mimic: 'mimic', redLight: 'red light',
+    chainFell: 'chain', chainDropped: 'chain',
+  };
+  if (window.BOSSES) { Object.assign(DEATH, BOSSES.lines); Object.assign(KILLER, BOSSES.killers); }
   const MOCK_LINES = [
     '{l} died {n} times. {w} did the work.', '{w} carried. {l} was luggage.', '{l}: {n} deaths. legendary.',
     '{l} should hold the controller the right way up.', '{w} would like a refund on {l}.',
   ];
-  const CHAIN_LINES = ['you dragged them, didn\'t you', 'til death do you part. so, now.', 'dead weight.'];
 
   // ---------------------------------------------------------------- save data
-  const SAVE_KEY = 'ragebait.save.v1';
-  const save = (() => {
-    const def = { unlocked: 1, deaths: 0, levelDeaths: {}, muted: false };
+  // Each knight (profile) has its own save. Knight 0 keeps the original key, so old saves become the first knight.
+  const SAVE_KEY = 'ragebait.save.v1', KNIGHTS_KEY = 'ragebait.knights.v1', MAX_KNIGHTS = 8;
+  const saveKey = (id) => (id ? `${SAVE_KEY}:${id}` : SAVE_KEY);
+  function loadSave(id) {
+    const def = { unlocked: 1, deaths: 0, levelDeaths: {}, muted: false, calm: false };   // calm: reduce flashing
     let s;
-    try { s = Object.assign(def, JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); }
+    try { s = Object.assign(def, JSON.parse(localStorage.getItem(saveKey(id))) || {}); }
     catch (e) { s = def; }
     s.progress = Object.assign({ single: s.unlocked || 1, multi: 1, special: 1 }, s.progress || {});
     s.shame = Object.assign({ multi: [0, 0], special: [0, 0] }, s.shame || {});
+    // best: furthest level ever reached per mode (strikes can take progress away, never this). course length + 1 = beaten
+    s.best = Object.assign({ ...s.progress }, s.best || {});
+    s.causes = s.causes || {};   // deaths by cause, for each knight's nemesis on the leaderboard
+    s.seen = s.seen || {};       // boss intros already watched (they play on a knight's first visit only)
     return s;
+  }
+  const knights = (() => {
+    let k = null;
+    try { k = JSON.parse(localStorage.getItem(KNIGHTS_KEY)); } catch (e) { /* ignore */ }
+    return k && k.list && k.list.length ? k : { cur: 0, next: 1, list: [{ id: 0, name: 'KNIGHT' }] };
   })();
-  function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
+  const save = loadSave(knights.cur);
+  function persist() { try { localStorage.setItem(saveKey(knights.cur), JSON.stringify(save)); } catch (e) { /* ignore */ } }
+  function persistKnights() { try { localStorage.setItem(KNIGHTS_KEY, JSON.stringify(knights)); } catch (e) { /* ignore */ } }
+  const knightName = () => (knights.list.find((k) => k.id === knights.cur) || knights.list[0]).name;
+  // swap the live save object's contents, so everything holding `save` sees the new knight
+  function useKnight(id) {
+    knights.cur = id; persistKnights();
+    for (const key of Object.keys(save)) delete save[key];
+    Object.assign(save, loadSave(id));
+  }
+  function addKnight(name) {
+    const id = knights.next++;
+    knights.list.push({ id, name });
+    useKnight(id); persist();
+  }
+  function deleteKnight(id) {
+    if (knights.list.length < 2) return false;
+    knights.list = knights.list.filter((k) => k.id !== id);
+    try { localStorage.removeItem(saveKey(id)); } catch (e) { /* ignore */ }
+    if (knights.cur === id) useKnight(knights.list[0].id); else persistKnights();
+    return true;
+  }
   // admin panel settings: session only, never saved
   const admin = { unlock: false, god: false, speed: 1, mode: 0, sel: 0, confirmReset: false, back: 'title' };
 
@@ -117,6 +167,122 @@
     click: () => tone(600, 0.04, 'square', 0.03),
   };
 
+  // ---------------------------------------------------------------- music: a tiny chiptune sequencer
+  // Each channel is bars of 16 steps (sixteenth notes): a note ('c#4'), '.' rest, '-' hold the last note.
+  // Channels loop on their own lengths, so a 1-bar drum loop runs under a 4-bar melody.
+  const SONGS = {
+    title: { bpm: 96,
+      lead: ['d4 - - . a3 - d4 - f4 - - . e4 - d4 -', 'c4 - - . a3 - c4 - e4 - - . d4 - c4 -', 'a#3 - - . f3 - a#3 - d4 - - . c4 - a#3 -', 'a3 - - - c#4 - - - e4 - - - a4 - - -'],
+      bass: ['d2 . d2 . d2 . d2 . d2 . d2 . d2 . d2 .', 'c2 . c2 . c2 . c2 . c2 . c2 . c2 . c2 .', 'a#1 . a#1 . a#1 . a#1 . a#1 . a#1 . a#1 . a#1 .', 'a1 . a1 . a1 . a1 . a1 . a1 . a1 . a1 .'],
+      drums: ['k . . . s . . . k . k . s . . h'] },
+    area0: { bpm: 120,   // the upper halls: brisk, almost friendly
+      lead: ['a4 . e4 . a4 . b4 . c5 . b4 . a4 . e4 .', 'f4 . c4 . f4 . g4 . a4 . g4 . f4 . e4 .', 'd4 . a3 . d4 . e4 . f4 . e4 . d4 . c4 .', 'e4 . b3 . e4 . g#4 . b4 - - - . . . .'],
+      bass: ['a2 . a3 . a2 . a3 . a2 . a3 . a2 . a3 .', 'f2 . f3 . f2 . f3 . f2 . f3 . f2 . f3 .', 'd2 . d3 . d2 . d3 . d2 . d3 . d2 . d3 .', 'e2 . e3 . e2 . e3 . e2 . e3 . e2 . e3 .'],
+      drums: ['k . h . s . h . k . k . s . h h'] },
+    area1: { bpm: 84,    // the crypt: sparse, a tritone, a bell
+      lead: ['e4 - - - . . . . g4 - - - f#4 - - -', 'e4 - - - . . . . a#4 - - - - - - -', 'b3 - - - . . . . d4 - - - c4 - - -', 'b3 - - - - - - - . . . . . . . .'],
+      bass: ['e2 - - - - - - - - - - - - - - -', 'c2 - - - - - - - b1 - - - - - - -'],
+      arp: ['e5 . . . g5 . . . b5 . . . g5 . . .'],
+      drums: ['k . . . . . . . . . h . . . . .'] },
+    area2: { bpm: 100,   // the flooded depths: drips
+      lead: ['f#4 - - - - - . . a4 - - - g#4 - - -', 'e4 - - - - - - - . . . . . . . .', 'd4 - - - - - . . f#4 - - - e4 - - -', 'c#4 - - - - - - - . . . . . . . .'],
+      arp: ['f#5 . c#5 . a4 . c#5 . f#5 . c#5 . a4 . c#5 .', 'e5 . b4 . g#4 . b4 . e5 . b4 . g#4 . b4 .', 'd5 . a4 . f#4 . a4 . d5 . a4 . f#4 . a4 .', 'c#5 . g#4 . f4 . g#4 . c#5 . g#4 . f4 . g#4 .'],
+      bass: ['f#2 . . . . . f#2 . e2 . . . . . e2 .', 'd2 . . . . . d2 . c#2 . . . . . c#2 .'],
+      drums: ['k . . h . . s . . h k . . . s .'] },
+    area3: { bpm: 140,   // the molten core: driving
+      lead: ['c4 - - . d#4 - - . g4 - - . f4 - d#4 -', 'd4 - - . c4 - - . b3 - - - g3 - - -'],
+      bass: ['c2 c2 c3 c2 c2 c3 c2 c3 c2 c2 c3 c2 d#2 d#3 f2 f3', 'g#1 g#1 g#2 g#1 g#1 g#2 g#1 g#2 g1 g1 g2 g1 g1 g2 b1 b2'],
+      drums: ['k . h k s . h . k k h . s . s s'] },
+    boss0: { bpm: 152,   // the Warden: a march that won't stop
+      lead: ['e4 . e4 f4 e4 . b3 . e4 . e4 f4 g4 - f4 -', 'e4 . e4 f4 e4 . b3 . c4 - b3 - a#3 - b3 -', 'g4 . g4 a#4 g4 . d4 . g4 . a4 g4 f4 - e4 -', 'e4 - - - f4 - - - b3 - - - . . . .'],
+      bass: ['e2 e2 e3 e2 e2 e3 e2 e3 e2 e2 e3 e2 f2 f3 f2 f3', 'e2 e2 e3 e2 e2 e3 e2 e3 c2 c3 c2 c3 b1 b2 b1 b2'],
+      arp: ['e5 . b4 . e5 . f5 . e5 . b4 . g5 . f5 .'],
+      drums: ['k . h k s . h k k . h k s s h s'] },
+    boss1: { bpm: 126,   // the Undertaker: an organ, a waltz gone wrong
+      lead: ['a4 - - c5 - - b4 - - g#4 - - a4 - - .', 'f4 - - a4 - - g#4 - - e4 - - d#4 - - .', 'a4 - - e5 - - d5 - - c5 - - b4 - - .', 'g#4 - - - - - e4 - - - - - . . . .'],
+      bass: ['a1 . . a2 . . a1 . . a2 . . a1 . . e2', 'f1 . . f2 . . e1 . . e2 . . e1 . . g#1'],
+      arp: ['a5 e5 c5 a4 e5 c5 a4 e4 c5 a4 e4 c4 a4 e4 c4 e4'],
+      drums: ['k . . h . . s . . h . . k . s h'] },
+    boss2: { bpm: 140,   // Old Gnasher: churning
+      lead: ['f#4 . . f#4 g4 . f#4 . c#5 - - . b4 . a4 .', 'f#4 . . f#4 g4 . f#4 . d4 - - . c#4 - - -'],
+      bass: ['f#1 f#2 f#1 f#2 f#1 f#2 f#1 f#2 d1 d2 d1 d2 c#1 c#2 c#1 c#2'],
+      arp: ['f#5 c#5 a4 c#5 f#5 c#5 a4 c#5 d5 a4 f#4 a4 c#5 g#4 f4 g#4'],
+      drums: ['k h k h s h k h k h k h s s s h'] },
+    boss3: { bpm: 168,   // the Mimic: frantic
+      lead: ['c5 . c5 d#5 . c5 g4 . c5 . c5 d#5 f5 - d#5 -', 'c5 . c5 d#5 . c5 g4 . g#4 - g4 - f4 - g4 -', 'd#5 . d#5 f5 . d#5 c5 . g5 - f5 - d#5 - d5 -', 'c5 - - - . . . . c4 . c4 . c4 . . .'],
+      bass: ['c2 c3 c2 c3 c2 c3 c2 c3 g#1 g#2 g#1 g#2 g1 g2 g1 g2', 'c2 c3 c2 c3 c2 c3 c2 c3 f1 f2 f1 f2 g1 g2 b1 b2'],
+      drums: ['k h s h k k s h k h s h k s s s'] },
+    ending: { bpm: 80,   // the treasure room: something's wrong
+      lead: ['a3 - - - a#3 - - - a3 - - - a#3 - - -'],
+      bass: ['a1 - - - - - - - a1 - - - - - - -'],
+      drums: ['k . . . . . . . k . . . . . . .'] },
+    win: { bpm: 120,
+      lead: ['c5 . c5 . c5 . g4 . a4 - - . c5 - e5 -', 'd5 - - - - - . . c5 - - - - - - -'],
+      bass: ['c3 . g2 . c3 . g2 . f2 . c3 . f2 . c3 .', 'g2 . d3 . g2 . d3 . c3 . g2 . c3 . g2 .'],
+      drums: ['k . h . s . h . k . h . s . s s'] },
+  };
+  const midi = (n) => { const m = /^([a-g])(#?)(\d)$/.exec(n); return 12 * (+m[3] + 1) + 'c d ef g a b'.indexOf(m[1]) + (m[2] ? 1 : 0); };
+  // a channel's bars -> [{ note, len } | null] per step
+  function track(bars) {
+    const steps = bars.join(' ').trim().split(/\s+/), out = steps.map(() => null);
+    let last = -1;
+    steps.forEach((tok, i) => {
+      if (tok === '-') { if (last >= 0) out[last].len++; return; }
+      if (tok === '.') { last = -1; return; }
+      out[i] = { note: tok, len: 1 }; last = i;
+    });
+    if (steps.length % 16) console.warn('song channel is not whole bars:', steps.length);
+    return out;
+  }
+  const PARSED = {};
+  const song = (id) => PARSED[id] || (PARSED[id] = { bpm: SONGS[id].bpm, ch: ['lead', 'bass', 'arp', 'drums'].filter((k) => SONGS[id][k]).map((k) => ({ k, steps: track(SONGS[id][k]) })) });
+  let musicOut = null, noiseBuf = null;
+  function voice(type, freq, t0, dur, vol) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(vol, t0); g.gain.setValueAtTime(vol, t0 + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(musicOut); o.start(t0); o.stop(t0 + dur + 0.02);
+    return o;
+  }
+  function drum(kind, t0) {
+    if (kind === 'k') { const o = voice('sine', 130, t0, 0.14, 0.32); o.frequency.exponentialRampToValueAtTime(40, t0 + 0.12); return; }
+    const src = actx.createBufferSource(), g = actx.createGain(), hp = actx.createBiquadFilter();
+    src.buffer = noiseBuf; hp.type = 'highpass'; hp.frequency.value = kind === 'h' ? 7000 : 1500;
+    const dur = kind === 'h' ? 0.03 : 0.1, vol = kind === 'h' ? 0.05 : 0.12;
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(hp).connect(g).connect(musicOut); src.start(t0); src.stop(t0 + dur + 0.02);
+  }
+  const VOICE = { lead: ['square', 0.03], bass: ['triangle', 0.09], arp: ['square', 0.014] };
+  const music = {
+    id: null, step: 0, next: 0,
+    want(id) {
+      if (id === this.id) return;
+      this.id = id; this.step = 0; if (actx) this.next = actx.currentTime + 0.05;
+    },
+    // schedule notes a little ahead of the audio clock (setInterval alone is too jittery to play on)
+    tick() {
+      if (!actx || !this.id || save.muted || actx.state !== 'running') { if (actx) this.next = actx.currentTime + 0.05; return; }
+      if (!musicOut) {
+        musicOut = actx.createGain(); musicOut.gain.value = 0.7; musicOut.connect(actx.destination);
+        noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.2, actx.sampleRate);
+        const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      const S = song(this.id), dt = 60 / S.bpm / 4;
+      if (this.next < actx.currentTime - 0.2) this.next = actx.currentTime + 0.05;   // tab was asleep: don't catch up
+      while (this.next < actx.currentTime + 0.15) {
+        for (const c of S.ch) {
+          const n = c.steps[this.step % c.steps.length];
+          if (!n) continue;
+          if (c.k === 'drums') { for (const k of n.note) drum(k, this.next); continue; }
+          const [type, vol] = VOICE[c.k];
+          voice(type, 440 * 2 ** ((midi(n.note) - 69) / 12), this.next, dt * n.len * (c.k === 'arp' ? 0.6 : 0.95), vol);
+        }
+        this.step++; this.next += dt;
+      }
+    },
+  };
+  setInterval(() => music.tick(), 30);
+
   // ---------------------------------------------------------------- helpers
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const approach = (v, t, d) => (v < t ? Math.min(v + d, t) : Math.max(v - d, t));
@@ -139,6 +305,9 @@
   const pressed = [new Set(), new Set()];
   const down = new Set();
   const touch = { left: false, right: false, jump: false };
+  // controllers (js/console.js): Xbox / PlayStation / Nintendo detection, hints, rumble
+  const consoleInput = new window.ConsoleInput();
+  const pb = (btn) => consoleInput.label(btn);   // a button's name on the connected controller
   const KEYMAP = {
     ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
     ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyZ: 'jump', KeyK: 'jump',
@@ -150,9 +319,23 @@
     for (const c of ctl) c.left = c.right = c.jump = false;
     for (const code of down) { const k = KEYMAP[code]; if (k) ctl[owner(code)][k] = true; }
     for (const k in touch) if (touch[k]) ctl[0][k] = true;
+    for (let i = 0; i < 2; i++) for (const k in consoleInput.pads[i]) if (consoleInput.pads[i][k]) ctl[i][k] = true;
+  }
+  // menus only: extra shortcuts on top of the stick/D-pad, A/Start = Enter, B = Escape, Y on the mode screen = L
+  const PAD_MENU_KEYS = { mode: { sel: 'KeyP' }, knights: { aux: 'KeyE' } };
+  function pollPads() {
+    if (consoleInput.poll({ multi: MODE[game.mode].players > 1, state: game.state, pressed, onKey, audioOn, menuKeys: PAD_MENU_KEYS })) syncCtl();
   }
   addEventListener('keydown', (e) => {
     audioOn();
+    if (game.state === 'name') {   // typing: keys are letters here, not controls
+      e.preventDefault();
+      if (e.key === 'Backspace') { game.name = game.nameFresh ? '' : game.name.slice(0, -1); game.nameFresh = false; }
+      else if (e.key.length === 1 && /[a-z0-9 ._'-]/i.test(e.key) && (game.nameFresh || game.name.length < NAME_MAX)) {
+        game.name = (game.nameFresh ? '' : game.name) + e.key.toUpperCase(); game.nameFresh = false;
+      } else if (!e.repeat && (e.code === 'Enter' || e.code === 'Escape')) onKey(e.code);
+      return;
+    }
     const k = KEYMAP[e.code];
     if (k) {
       if (!down.has(e.code)) { down.add(e.code); if (k === 'jump') pressed[owner(e.code)].add('jump'); }
@@ -161,7 +344,7 @@
     if (!e.repeat) onKey(e.code);
   });
   addEventListener('keyup', (e) => { down.delete(e.code); syncCtl(); });
-  addEventListener('blur', () => { down.clear(); touch.left = touch.right = touch.jump = false; syncCtl(); });
+  addEventListener('blur', () => { down.clear(); touch.left = touch.right = touch.jump = false; consoleInput.clear(); syncCtl(); });
 
   // touch buttons (always player 1)
   const touchEl = document.getElementById('touch');
@@ -171,11 +354,12 @@
     const on = (e) => {
       e.preventDefault(); audioOn(); btn.classList.add('on');
       if (k === 'restart') { onKey('KeyR'); return; }
+      if (k === 'menu') { onKey('Escape'); return; }
       if (!touch[k] && k === 'jump') pressed[0].add('jump');
       touch[k] = true; syncCtl();
       if (k === 'jump' && game.state !== 'play') onKey('Enter');
     };
-    const off = (e) => { e.preventDefault(); btn.classList.remove('on'); if (k !== 'restart') { touch[k] = false; syncCtl(); } };
+    const off = (e) => { e.preventDefault(); btn.classList.remove('on'); if (k !== 'restart' && k !== 'menu') { touch[k] = false; syncCtl(); } };
     btn.addEventListener('pointerdown', on);
     btn.addEventListener('pointerup', off);
     btn.addEventListener('pointercancel', off);
@@ -212,7 +396,11 @@
       this.chained = !!this.mode.chained;
       this.blocks = []; this.spikes = []; this.saws = []; this.lasers = []; this.pads = []; this.flags = []; this.ladders = [];
       this.doors = []; this.texts = []; this.bubbles = [];
-      this.buttons = []; this.gates = []; this.jumpHooks = [];
+      this.buttons = []; this.gates = []; this.jumpHooks = []; this.bosses = [];
+      this.hz = []; this.cine = null; this.qte = null; this.qteFx = null; this.freezeT = 0; this.wind = 0; this.startFns = [];
+      // boss checkpoint: dying in phase N restarts this level in phase N (the flag keeps its promise)
+      this.ckKey = dkey(modeId, idx);
+      this.checkpoint = game.ckpt && game.ckpt.k === this.ckKey ? game.ckpt.phase : 1;
       this.rope = ROPE; this.snagT = 0; this.view = { mirror: false, flip: false };
       this.triggers = []; this.timers = [];
       this.g = 1; this.invert = false; this.swap = false; this.jumpDelay = 0; this.speedMul = 1; this.t = 0;
@@ -227,6 +415,7 @@
         this.players.push(makePlayer(sp.x, sp.y, i));
       }
       this.cur = this.players[0];
+      for (const fn of this.startFns) fn(this);
     }
 
     // ---- build API
@@ -269,7 +458,7 @@
       const L = this;
       const s = {
         kind: 'spike', x, y, w, dir, fake: !!o.fake, out: o.hidden ? 0 : 1, target: o.hidden ? 0 : 1,
-        pop() { if (s.target !== 1) { s.target = 1; sfx.pop(); L.shake(0.08, 0.08); } },
+        pop() { if (s.target !== 1) { s.target = 1; s.popT = L.t; sfx.pop(); L.shake(0.08, 0.08); } },
         hide() { s.target = 0; }
       };
       this.spikes.push(s); return s;
@@ -284,6 +473,71 @@
       const l = { kind: 'laser', x, y, w, h, on: o.on || 1, off: o.off || 1, phase: o.phase || 0, live: false, warn: false };
       this.lasers.push(l); return l;
     }
+    // A boss (js/bosses.js): the script moves it in o.update(b, dt) and hurts it with L.hitBoss. Touching it kills,
+    // unless o.onTouch(b, p) handles the touch (a stunned boss starts the STRIKE quick-time event instead).
+    // hp is split into phases of perPhase hits; reaching a phase saves it as the checkpoint.
+    boss(o) {
+      const b = { kind: 'boss', hp: 3, perPhase: 1, inv: 0, hitT: -9, dead: false, hidden: false, face: -1, ...o };
+      b.max = b.hp; b.phases = Math.ceil(b.max / b.perPhase);
+      b.phase = Math.min(this.checkpoint, b.phases); b.hp = b.max - (b.phase - 1) * b.perPhase;
+      this.bosses.push(b); return b;
+    }
+    hitBoss(b, by) {
+      if (b.dead || b.hp <= 0 || b.inv > 0 || b.hidden) return false;
+      b.hp--; b.inv = 1.0; b.hitT = this.t; this.freezeT = 0.16;   // a beat of hit-stop
+      sfx.thud(); this.shake(0.4, 0.55); burst(b.x + b.w / 2, b.y + b.h / 2, C.portal, 36, 10);
+      if (b.hp > 0) {
+        const ph = 1 + Math.floor((b.max - b.hp) / b.perPhase);
+        if (b.onHit) b.onHit(b, by);
+        if (ph > b.phase) { b.phase = ph; game.ckpt = { k: this.ckKey, phase: ph }; if (b.onPhase) b.onPhase(b); }
+      } else if (b.onDefeat) b.onDefeat(b, by); else this.killBoss(b);
+      return true;
+    }
+    // an attack's hitbox: a rect, or a circle when it has r (x, y = centre). h.boss + h.atk name it in the death line
+    hit(h) { h.live = h.live !== false; this.hz.push(h); return h; }
+    freeze(sec) { this.freezeT = Math.max(this.freezeT, sec); }
+    atStart(fn) { this.startFns.push(fn); }
+    firstVisit(id) { return !save.seen[id]; }
+    markSeen(id) { save.seen[id] = 1; persist(); }
+    // Quick-time event for player 1: o.keys = a sequence of 'left' | 'right' | 'jump' to press within o.time
+    // (a wrong key fails it), or o.mash = how many jumps to mash within o.time. The world runs at o.slow
+    // speed meanwhile; the knight can't move or be hurt.
+    startQte(o) {
+      pressed[0].delete('jump');
+      this.qte = { keys: o.keys || null, mash: o.mash || 0, i: 0, n: 0, t: 0, time: o.time, slow: o.slow === undefined ? 0.12 : o.slow,
+        label: o.label || '', onWin: o.onWin, onFail: o.onFail, prev: { left: ctl[0].left, right: ctl[0].right } };
+      sfx.reveal();
+    }
+    updateQte(dt) {
+      const q = this.qte, c = ctl[0], keys = [];
+      if (c.left && !q.prev.left) keys.push('left');
+      if (c.right && !q.prev.right) keys.push('right');
+      if (pressed[0].has('jump')) { pressed[0].delete('jump'); keys.push('jump'); }
+      q.prev = { left: c.left, right: c.right };
+      q.t += dt;
+      let res = null;
+      for (const k of keys) {
+        if (q.mash) { if (k === 'jump') { q.n++; sfx.click(); if (q.n >= q.mash) res = 'win'; } }
+        else if (k === q.keys[q.i]) { q.i++; sfx.click(); if (q.i >= q.keys.length) res = 'win'; }
+        else res = 'fail';
+        if (res) break;
+      }
+      if (!res && q.t >= q.time) res = 'fail';
+      if (!res) return;
+      this.qte = null; this.qteFx = { ok: res === 'win', t: 0 };
+      if (res === 'win') { sfx.win(); if (q.onWin) q.onWin(); } else { sfx.trap(); if (q.onFail) q.onFail(); }
+    }
+    // An in-level cutscene: s = { dur, update(t, dt), overlay(t, ui), end() }. The world holds still while the
+    // script moves the boss and the knight. JUMP, ENTER, ESC or a tap skips it after half a second.
+    playCine(s, then) { this.cine = { s, t: 0, then }; pressed[0].delete('jump'); }
+    endCine() {
+      const c = this.cine; if (!c) return;
+      this.cine = null; if (c.s.end) c.s.end();
+      pressed[0].delete('jump'); if (c.then) c.then();
+    }
+    fx(x, y, color, n, speed) { burst(x, y, color, n, speed); }
+    sound(name) { if (sfx[name]) sfx[name](); }
+    killBoss(b) { b.dead = true; this.hz = this.hz.filter((h) => h.boss !== b); }
     ladder(x, y, w, h) { const l = { kind: 'ladder', x, y, w, h }; this.ladders.push(l); return l; }
     pad(x, y, w, g) { const p = { kind: 'pad', x, y, w, g }; this.pads.push(p); return p; }
     flag(x, floorY) { const f = { kind: 'flag', x, y: floorY - 2.2, w: 1, h: 2.2, evil: false }; this.flags.push(f); return f; }
@@ -316,6 +570,20 @@
 
     // ---- simulation
     step(dt) {
+      if (this.cine) {
+        const c = this.cine;
+        c.t += dt; this.t += dt;
+        for (const b of this.bubbles) b.t += dt;
+        this.bubbles = this.bubbles.filter((b) => b.t < 1.4);
+        if (this.shakeT > 0) { this.shakeT -= dt; if (this.shakeT <= 0) this.shakeMag = 0; }
+        c.s.update(c.t, dt);
+        if (c.t >= c.s.dur || (c.t > 0.5 && pressed[0].has('jump'))) this.endCine();
+        else pressed[0].delete('jump');
+        return;
+      }
+      if (this.freezeT > 0) { this.freezeT -= dt; return; }
+      if (this.qteFx) { this.qteFx.t += dt; if (this.qteFx.t > 0.7) this.qteFx = null; }
+      if (this.qte) { this.updateQte(dt); if (this.qte) dt *= this.qte.slow; }
       this.t += dt;
       if (this.shakeT > 0) { this.shakeT -= dt; if (this.shakeT <= 0) this.shakeMag = 0; }
       if (this.banner) {
@@ -344,9 +612,11 @@
       this.cur = this.active()[0] || this.players[0];
 
       this.stepWorld(dt);
+      this.hz = this.hz.filter((h) => !h.gone);
+      if (this.qte) return;   // the knight is frozen (and safe) during a quick-time event
       if (live()) for (const p of this.active()) this.stepPlayer(p, dt);
       if (live() && this.chained) this.chain();
-      if (live()) for (const p of this.active()) { this.checkContacts(p); if (!live()) break; }
+      if (live()) for (const p of this.active()) { this.checkContacts(p); if (!live() || this.qte) break; }
     }
 
     updateButtons(dt) {
@@ -390,7 +660,7 @@
           const toucher = ps.find((p) => overlap(p, zone));
           if (!b.armed && toucher) { b.armed = this.t; sfx.trap(); this.cur = toucher; this.say('that is not a crate'); }
           if (b.armed && !b.spiky && this.t - b.armed > 0.25) { b.spiky = true; sfx.pop(); }
-          if (b.spiky && toucher) this.kill(toucher, 'mimic');
+          if (b.spiky && toucher) this.kill(toucher, 'mimic', b);
           if (b.armed && this.t - b.armed > 1.75) { b.gone = true; burst(b.x + b.w / 2, b.y + b.h / 2, C.crate, 20, 6); }
         }
         if (b.flash > 0) b.flash -= dt;
@@ -428,12 +698,17 @@
           if (Math.abs(b.dy) >= Math.abs(b.dx)) { p.y = b.dy > 0 ? b.y + b.h : b.y - p.h; p.vy = b.vy || 0; }
           else p.x = b.dx > 0 ? b.x + b.w : b.x - p.w;
           for (const o of this.blocks) {
-            if (o !== b && solid(o) && overlap(p, o)) { this.kill(p, 'crushed'); break; }
+            if (o !== b && solid(o) && overlap(p, o)) { this.kill(p, 'crushed', b); break; }
           }
           if (this.over) break;
         }
       }
 
+      for (const b of this.bosses) {
+        if (b.dead) continue;
+        b.inv -= dt;
+        if (b.update) b.update(b, dt);
+      }
       for (const s of this.spikes) s.out = approach(s.out, s.target, dt * 14);
       for (const s of this.saws) { s.x += s.vx * dt; s.y += s.vy * dt; s.rot += dt * 12; }
       for (const l of this.lasers) {
@@ -484,7 +759,7 @@
       if (this.ladders.some((l) => overlap(p, l))) p.vy = c.jump ? -6 * g : Math.min(p.vy * g, 2) * g;
 
       // horizontal
-      p.x += p.vx * dt;
+      p.x += (p.vx + this.wind) * dt;
       for (const b of this.blocks) {
         if (!solid(b) || !overlap(p, b)) continue;
         if (b.crate && p.vx && this.pushCrate(b, p.vx > 0 ? p.x + p.w - b.x : p.x - (b.x + b.w))) continue;
@@ -501,7 +776,8 @@
       const foot0 = g > 0 ? p.y + p.h : p.y;
       p.y += p.vy * dt;
       for (const b of this.blocks) {
-        if (!solid(b) || !overlap(p, b)) continue;
+        if (!overlap(p, b)) continue;
+        if (!solid(b)) { if (!b.gone && !b.hidden && !b.ghost) p.fakeT = this.t; continue; }   // fell through a block that looked solid
         this.reveal(b);
         if (p.vy > 0) p.y = b.y - p.h; else if (p.vy < 0) p.y = b.y + b.h;
         if (p.vy * g > 0) { p.grounded = true; p.ground = b; }
@@ -519,6 +795,7 @@
         }
       }
       p.lastDx = p.x - x0;
+      if (p.ground) { p.lastGround = p.ground; p.groundT = this.t; }
       if (p.grounded && !was) { p.sx = 1.25; p.sy = 0.78; p.jumping = false; }
       p.sx = approach(p.sx, 1, dt * 4); p.sy = approach(p.sy, 1, dt * 4);
     }
@@ -567,7 +844,7 @@
         if (!hit) continue;
         const [a, b] = this.players, dir = Math.sign(bx - ax) || 1;
         this.yank(a, dir * 7, -9 * this.g); this.yank(b, -dir * 7, -9 * this.g);
-        this.snagT = this.t + 1; this.cur = a; this.say('chain snagged!'); sfx.thud(); this.shake(0.15, 0.2);
+        this.snagT = this.t + 1; this.cur = a; this.say('chain snagged!'); sfx.thud(); this.shake(0.15, 0.2); consoleInput.rumble(0.4, 0.2, 100);
         burst(x, y, C.saw, 10, 5);
         return;
       }
@@ -594,12 +871,24 @@
     }
 
     checkContacts(p) {
-      for (const s of this.spikes) if (!s.fake && s.out > 0.6 && overlap(p, spikeBox(s))) return this.kill(p, 'spikes');
+      for (const b of this.bosses) {
+        if (b.dead || b.hidden || !overlap(p, b)) continue;
+        if (b.onTouch && b.onTouch(b, p)) return;
+        return this.kill(p, 'boss', b);
+      }
+      for (const h of this.hz) {
+        if (!h.live) continue;
+        if (h.r ? Math.hypot(h.x - clamp(h.x, p.x, p.x + p.w), h.y - clamp(h.y, p.y, p.y + p.h)) < h.r * 0.85 : overlap(p, h)) {
+          if (h.onTouch && h.onTouch(h, p)) return;
+          return this.kill(p, 'boss', h);
+        }
+      }
+      for (const s of this.spikes) if (!s.fake && s.out > 0.6 && overlap(p, spikeBox(s))) return this.kill(p, 'spikes', s);
       for (const s of this.saws) {
         const cx = clamp(s.x, p.x, p.x + p.w), cy = clamp(s.y, p.y, p.y + p.h);
-        if (Math.hypot(s.x - cx, s.y - cy) < s.r * 0.82) return this.kill(p, 'saw');
+        if (Math.hypot(s.x - cx, s.y - cy) < s.r * 0.82) return this.kill(p, 'saw', s);
       }
-      for (const l of this.lasers) if (l.live && overlap(p, l)) return this.kill(p, 'laser');
+      for (const l of this.lasers) if (l.live && overlap(p, l)) return this.kill(p, 'laser', l);
       if (p.y > ROWS + 1 || p.y < -3) return this.kill(p, 'fell');
       for (const pd of this.pads) {
         if (this.g !== pd.g && overlap(p, padBox(pd))) {
@@ -621,38 +910,71 @@
       }
     }
 
-    kill(p = this.active()[0], cause = 'restart') {
-      if (this.over || !p) return;
+    kill(p = this.active()[0], cause = 'restart', src = null) {
+      if (this.over || !p || this.cine) return;
       if (admin.god && cause !== 'fell' && cause !== 'restart') return;
       this.over = true; this.victim = p; this.cause = cause;
+      const kind = this.deathKind(p, cause, src);
+      this.kind = kind;
       save.deaths++;
       const dk = dkey(this.mode.id, this.idx);
       save.levelDeaths[dk] = (save.levelDeaths[dk] || 0) + 1;
+      if (kind !== 'restart') save.causes[kind] = (save.causes[kind] || 0) + 1;
       persist();
       // one dies, everyone restarts
       for (const q of this.players) {
         if (q.done) continue;
         q.dead = true;
+        spawnFx('poof', (q.x + q.w / 2) * TILE, (this.g > 0 ? q.y + q.h : q.y) * TILE);
         burst(q.x + q.w / 2, q.y + q.h / 2, SKINS[q.idx].main, q === p ? 34 : 18, q === p ? 11 : 7);
       }
       this.shake(0.3, 0.4);
       sfx.die();
+      consoleInput.rumble(0.6, 0.3, 180);
+      // the same killer 3+ times running on this level gets a streak line instead
+      const sk = `${dk}|${kind}`;
+      game.streak = game.streak && game.streak.k === sk ? { k: sk, n: game.streak.n + 1 } : { k: sk, n: 1 };
+      const o = this.mode.players > 1 ? SKINS[1 - p.idx].name : '';
+      let line = game.streak.n >= 3 && KILLER[kind]
+        ? pick([`the ${KILLER[kind]} again. that is ${game.streak.n} in a row.`, `${game.streak.n} times. same ${KILLER[kind]}.`])
+        : pick(DEATH[kind]).replace(/\{o\}/g, o);
       if (this.mode.players === 1) {
-        game.message = { text: pick(DEATH_LINES), t: 0 };
+        game.message = { text: line, t: 0 };
         this.wait(0.75, () => game.restart());
         return;
       }
-      // 2-player modes: blame, shame stats, strikes
-      const v = SKINS[p.idx].name, o = SKINS[1 - p.idx].name;
+      // 2-player modes: name the victim, shame stats, strikes
       save.shame[this.mode.id][p.idx]++; persist();
       game.runDeaths[p.idx]++;
       game.strikes++;
-      const r = Math.random();
-      const line = r < 0.4 ? pick(BLAME_LINES).replace(/\{v\}/g, v).replace(/\{o\}/g, o)
-        : `${v}: ${pick(this.chained && r < 0.7 ? CHAIN_LINES : r < 0.85 ? TEAM_LINES : DEATH_LINES)}`;
-      game.message = { text: line, t: 0 };
+      game.message = { text: `${SKINS[p.idx].name}: ${line}`, t: 0 };
       if (game.strikes >= STRIKES) this.wait(0.9, () => game.strikeOut());
       else this.wait(0.75, () => game.restart());
+    }
+
+    // which DEATH pool fits: looks at the thing that killed p (src) and how p got there
+    deathKind(p, cause, src) {
+      const t = this.t, g = p.lastGround;
+      if (src && (src.kind === 'boss' || src.boss)) {
+        const id = src.kind === 'boss' ? src.id : src.boss.id, atk = src.atk ? `${id}:${src.atk}` : null;
+        if (atk && DEATH[atk]) return atk;
+        if (DEATH[id]) return id;
+      }
+      // a floor that let you through is the real troll, whatever was waiting underneath
+      if (cause === 'spikes' || cause === 'saw' || cause === 'laser' || (cause === 'fell' && !this.chained)) {
+        if (p.fakeT !== undefined && t - p.fakeT < 1.5) return 'fakeFloor';
+        if (!p.grounded && g && t - p.groundT < 1.5 && (g.falling || g.gone)) return 'crumble';
+      }
+      if (cause === 'spikes') return src && src.popT !== undefined && t - src.popT < 1.5 ? 'popped' : src && src.dir === 'down' ? 'ceiling' : 'spikes';
+      if (cause === 'saw') return src && src.buried ? 'sawBuried' : src && (src.vx || src.vy || src.goal || src.dir) ? 'sawMoving' : 'saw';
+      if (cause === 'laser') return src && (t + src.phase) % (src.on + src.off) < 0.2 ? 'laserOn' : 'laser';
+      if (cause === 'crushed') return !src ? 'crushed' : src.crate ? 'crushCrate' : src.falling ? 'crushFall' : src.link ? 'crushGate' : src.dy > 0 ? 'crusher' : 'crushed';
+      if (cause === 'red light') return 'redLight';
+      if (cause === 'fell') {
+        if (this.chained) { const o = this.players.find((q) => q !== p); return o && o.grounded ? 'chainDropped' : 'chainFell'; }
+        return p.y < 0 ? 'fellUp' : 'fell';
+      }
+      return DEATH[cause] ? cause : 'other';
     }
 
     win() {
@@ -666,42 +988,91 @@
         } else if (d0 > 0) this.banner.sub = `${d0} deaths each. equally bad.`;
         else this.banner.sub = 'first try?? suspicious.';
       }
-      sfx.win();
+      sfx.win(); consoleInput.rumble(0.15, 0.4, 140);
       const p = this.cur;
       burst(p.x + p.w / 2, p.y + p.h / 2, C.portal, 40, 10);
       const prog = save.progress;
+      if (!admin.unlock) save.best[this.mode.id] = Math.max(save.best[this.mode.id] || 1, Math.min(course(this.mode.id).length + 1, this.idx + 2));
       if (!admin.unlock && this.idx + 2 > prog[this.mode.id]) { prog[this.mode.id] = Math.min(course(this.mode.id).length, this.idx + 2); persist(); }
       this.wait(this.mode.players > 1 ? 1.8 : 1.0, () => game.next());
     }
   }
 
+  // ---------------------------------------------------------------- lazy level loader
+  // Each level is its own file (js/*/levels/NN-name.js, listed by js/*/course.js). A level's file is
+  // fetched with a <script> tag the first time it is played (this works from file://), and the next
+  // level is fetched in the background while you play.
+  const pendingLoads = new Map();
+  function loadLevel(modeId, idx) {
+    const def = course(modeId) && course(modeId)[idx];
+    if (!def) return Promise.reject(new Error(`Missing level ${modeId} #${idx + 1}`));
+    if (def.build) return Promise.resolve(def);
+    const key = `${modeId}:${idx}`;
+    if (pendingLoads.has(key)) return pendingLoads.get(key);
+    const p = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = def.file;
+      s.onload = () => { pendingLoads.delete(key); if (def.build) resolve(def); else reject(new Error(`Level failed to register: ${def.file}`)); };
+      s.onerror = () => { pendingLoads.delete(key); reject(new Error(`Failed to load ${def.file}`)); };
+      document.head.appendChild(s);
+    });
+    pendingLoads.set(key, p);
+    return p;
+  }
+  function preloadNext(modeId, idx) {
+    if (typeof document === 'undefined' || !document.head) return;
+    const list = course(modeId);
+    if (idx + 1 < list.length && !list[idx + 1].build) loadLevel(modeId, idx + 1).catch(() => {});
+  }
+
   // ---------------------------------------------------------------- game state
   const game = {
-    state: 'title', // title | mode | select | play | end
+    loadToken: 0,
+    ckpt: null,   // { k: level key, phase } while a boss fight is under way
+    state: 'title', // title | mode | select | play | end | knights | name | admin | cutscene
+    tSel: 0, oSel: 0, exitT: -9,   // title button, settings row, when EXIT was pressed
+    kTab: 0, kId: 0, kBack: 'title', kConfirm: null, kNote: '', name: '', nameFresh: false, nameFor: null,   // knights screen
     mode: 'single', modeSel: 0,
     level: null, idx: 0, sel: 0, scrollY: 0, targetScrollY: 0, message: null, time: 0, strikes: 0, runDeaths: [0, 0],
     reached() { return Math.min(save.progress[this.mode] || 1, course(this.mode).length); },
     unlocked() { return admin.unlock ? course(this.mode).length : this.reached(); },
     clearInput() { pressed[0].clear(); pressed[1].clear(); },
     setMode(id) { this.mode = id; syncCtl(); },
-    start(idx, keepMessage = false) {
+    // start a level, fetching its file first if it has never been played (see loadLevel)
+    start(idx, keepMessage = false, banner = null) {
+      const modeId = this.mode, token = ++this.loadToken, def = course(modeId)[idx];
+      if (def && def.build) { this.enterLevel(idx, keepMessage, banner); return; }
+      loadLevel(modeId, idx).then(() => {
+        if (this.loadToken === token && this.mode === modeId) this.enterLevel(idx, keepMessage, banner);
+      }, () => {
+        if (this.loadToken === token) this.message = { text: 'failed to load level', t: 0 };
+      });
+    },
+    enterLevel(idx, keepMessage, banner) {
+      this.ckpt = null;   // a fresh visit starts a boss from phase 1
       this.idx = idx; this.level = new Level(idx, this.mode); this.state = 'play';
-      particles = []; this.clearInput(); if (!keepMessage) this.message = null;
+      particles = []; fxs = []; this.clearInput(); if (!keepMessage) this.message = null;
       this.strikes = 0; this.runDeaths = [0, 0];
-      if (MODE[this.mode].chained) this.level.banner = { text: 'SURPRISE!', sub: "you're chained together. good luck.", t: 0, life: 2.4 };
+      if (MODE[this.mode].chained && idx === 0) this.level.banner = { text: 'SURPRISE!', sub: "you're chained together. good luck.", t: 0, life: 2.4 };
+      if (banner) this.level.banner = banner;
+      preloadNext(this.mode, idx);
     },
     restart() { this.level = new Level(this.idx, this.mode); this.clearInput(); },
     // too many deaths in one level: back one level, and that level's unlock is gone
     strikeOut() {
       const back = Math.max(0, this.idx - 1);
       save.progress[this.mode] = back + 1; persist();
-      this.start(back, true);
-      this.level.banner = {
+      this.start(back, true, {
         text: `${STRIKES} STRIKES`, t: 0, life: 2.6,
         sub: this.idx === 0 && back === 0 ? 'back to level 1. again.' : `back to level ${back + 1}. progress deleted.`,
-      };
+      });
     },
-    next() { if (this.idx + 1 < course(this.mode).length) this.start(this.idx + 1); else { this.state = 'end'; sfx.win(); } },
+    next() {
+      const n = this.idx + 1;
+      if (n >= course(this.mode).length) playCut('ending', () => { this.state = 'end'; sfx.win(); });
+      else if (n % 10 === 0) playCut('area' + n / 10, () => this.start(n));   // down into the next area
+      else this.start(n);
+    },
   };
 
   const SPEEDS = [1, 0.5, 0.25];
@@ -727,11 +1098,50 @@
   function onKey(code) {
     const go = code === 'Enter' || code === 'Space' || code === 'KeyZ';
     if (code === 'KeyM') { save.muted = !save.muted; persist(); return; }
+    if (code === 'KeyF' && (game.state === 'title' || game.state === 'mode' || game.state === 'settings')) { save.calm = !save.calm; persist(); sfx.click(); return; }
     if (code === 'Backquote' && (game.state === 'title' || game.state === 'mode')) {
       sfx.click(); admin.back = game.state; game.state = 'admin'; return;
     }
+    if (code === 'KeyP' && (game.state === 'title' || game.state === 'mode')) { sfx.click(); openKnights(); return; }
     if (game.state === 'title') {
-      if (go) { sfx.click(); game.state = 'mode'; }
+      const n = TITLE_BTNS.length, was = game.tSel;
+      if (code === 'ArrowRight' || code === 'KeyD' || code === 'ArrowDown' || code === 'KeyS') game.tSel = (game.tSel + 1) % n;
+      if (code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowUp' || code === 'KeyW') game.tSel = (game.tSel + n - 1) % n;
+      if (game.tSel !== was) sfx.click();
+      if (go) { sfx.click(); TITLE_BTNS[game.tSel].act(); }
+    } else if (game.state === 'settings') {
+      const n = SETTINGS.length, was = game.oSel;
+      if (code === 'ArrowDown' || code === 'KeyS') game.oSel = (game.oSel + 1) % n;
+      if (code === 'ArrowUp' || code === 'KeyW') game.oSel = (game.oSel + n - 1) % n;
+      if (game.oSel !== was) sfx.click();
+      if (go || code === 'ArrowLeft' || code === 'ArrowRight' || code === 'KeyA' || code === 'KeyD') { sfx.click(); SETTINGS[game.oSel].act(); }
+      if (code === 'Escape') game.state = 'title';
+    } else if (game.state === 'knights') {
+      const rows = knightRows(), at = Math.max(0, rows.findIndex((r) => r.k.id === game.kId));
+      const was = game.kId;
+      if (code === 'ArrowDown' || code === 'KeyS') game.kId = rows[Math.min(rows.length - 1, at + 1)].k.id;
+      if (code === 'ArrowUp' || code === 'KeyW') game.kId = rows[Math.max(0, at - 1)].k.id;
+      if (code === 'ArrowRight' || code === 'KeyD') { game.kTab = (game.kTab + 1) % BOARDS.length; sfx.click(); }
+      if (code === 'ArrowLeft' || code === 'KeyA') { game.kTab = (game.kTab + BOARDS.length - 1) % BOARDS.length; sfx.click(); }
+      if (game.kId !== was) { game.kConfirm = null; game.kNote = ''; sfx.click(); }
+      if (go) { sfx.click(); useKnight(game.kId); game.state = 'mode'; }
+      if (code === 'KeyN') newKnight();
+      if (code === 'KeyE') renameKnight();
+      if (code === 'KeyX' || code === 'Delete' || code === 'Backspace') {
+        sfx.click();
+        if (game.kConfirm !== game.kId) { game.kConfirm = game.kId; game.kNote = ''; }
+        else { game.kConfirm = null; game.kNote = deleteKnight(game.kId) ? '' : 'you need at least one knight'; game.kId = knights.cur; }
+      }
+      if (code === 'Escape') { game.kConfirm = null; game.state = game.kBack; }
+    } else if (game.state === 'name') {
+      if (code === 'Enter') {
+        sfx.click();
+        const k = knights.list.find((q) => q.id === game.nameFor);
+        if (k) { k.name = cleanName(game.name, k.name); persistKnights(); }
+        else { addKnight(cleanName(game.name, `KNIGHT ${knights.next + 1}`)); game.kId = knights.cur; }
+        game.state = 'knights';
+      }
+      if (code === 'Escape') game.state = 'knights';
     } else if (game.state === 'admin') {
       const n = ADMIN_ITEMS.length, it = ADMIN_ITEMS[admin.sel];
       const was = admin.sel;
@@ -745,7 +1155,11 @@
     } else if (game.state === 'mode') {
       if (code === 'ArrowRight' || code === 'KeyD' || code === 'ArrowDown' || code === 'KeyS') { game.modeSel = Math.min(MODES.length - 1, game.modeSel + 1); sfx.click(); }
       if (code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowUp' || code === 'KeyW') { game.modeSel = Math.max(0, game.modeSel - 1); sfx.click(); }
-      if (go) { sfx.click(); game.setMode(MODES[game.modeSel].id); game.start(game.reached() - 1); }
+      if (go) {
+        sfx.click(); game.setMode(MODES[game.modeSel].id);
+        const i = game.reached() - 1;
+        if (i === 0) playCut('intro', () => game.start(0)); else game.start(i);   // a fresh run opens at the castle
+      }
       if (code === 'KeyL') {
         sfx.click();
         game.setMode(MODES[game.modeSel].id);
@@ -767,14 +1181,18 @@
       }
       if (go) { sfx.click(); game.start(game.sel); }
       if (code === 'Escape') game.state = 'mode';
+    } else if (game.state === 'play' && game.level.cine) {
+      if (game.level.cine.t > 0.5 && (go || code === 'Escape')) game.level.endCine();
     } else if (game.state === 'play') {
-      if (code === 'KeyR' && !game.level.won) game.level.kill();
+      if (code === 'KeyR' && !game.level.won) { if (game.level.mode.players > 1) game.restart(); else game.level.kill(); }
       if (code === 'KeyN' && admin.unlock && !game.level.won && !game.level.over) game.level.win();
       if (code === 'Escape') {
         game.state = 'select';
         game.sel = game.idx;
         updateSelectScroll(true);
       }
+    } else if (game.state === 'cutscene') {
+      if (game.cut && game.cut.t > 0.5 && (go || code === 'Escape')) endCut();   // a short grace so a held jump doesn't skip it
     } else if (game.state === 'end') {
       if (go || code === 'Escape') game.state = 'mode';
     }
@@ -787,7 +1205,25 @@
       audioOn();
       const r = cv.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * VW, y = ((e.clientY - r.top) / r.height) * VH;
-      if (game.state === 'title') onKey(y > VH - 40 && x > VW - 120 ? 'Backquote' : 'Enter');
+      if (game.state === 'knights') {
+        const tab = BOARDS.findIndex((_, i) => hitR(boardTab(i), x, y)), row = Math.floor((y - KROW.top) / KROW.h), rows = knightRows();
+        if (tab >= 0) { game.kTab = tab; sfx.click(); }
+        else if (hitR(KBTN.add, x, y)) onKey('KeyN');
+        else if (hitR(KBTN.ren, x, y)) onKey('KeyE');
+        else if (hitR(KBTN.del, x, y)) onKey('KeyX');
+        else if (x > KROW.x && x < VW - KROW.x && row >= 0 && row < rows.length) { game.kId = rows[row].k.id; onKey('Enter'); }
+        else if (y < 90) onKey('Escape');
+        return;
+      }
+      if (game.state === 'name') { askName(); return; }
+      if (game.state === 'mode' && hitR(KBTN.mode, x, y)) { onKey('KeyP'); return; }
+      if (game.state === 'title') {
+        const i = TITLE_BTNS.findIndex((_, j) => hitR(titleBtn(j), x, y));
+        if (i >= 0) { game.tSel = i; onKey('Enter'); } else if (y > VH - 44 && x > VW - 120) onKey('Backquote');
+      } else if (game.state === 'settings') {
+        const i = SETTINGS.findIndex((_, j) => hitR(settingsRow(j), x, y));
+        if (i >= 0) { game.oSel = i; onKey('Enter'); } else if (y < 90) onKey('Escape');
+      }
       else if (game.state === 'admin') {
         const i = Math.floor((y - ADMIN_ROW.top + ADMIN_ROW.h / 2) / ADMIN_ROW.h);
         if (i >= 0 && i < ADMIN_ITEMS.length) { if (admin.sel !== i) admin.confirmReset = false; admin.sel = i; onKey('Enter'); }
@@ -801,7 +1237,9 @@
         const i = selectHit(x, y);
         if (i >= 0 && i < game.unlocked()) { game.sel = i; updateSelectScroll(); onKey('Enter'); }
         else if (y < 90) onKey('Escape');
-      } else if (game.state === 'end') onKey('Enter');
+      } else if (game.state === 'cutscene') { if (x > SKIP.x && y < SKIP.y + SKIP.h) onKey('Enter'); }
+      else if (game.state === 'play' && game.level.cine) onKey('Enter');
+      else if (game.state === 'end') onKey('Enter');
     });
 
     cv.addEventListener('wheel', (e) => {
@@ -814,70 +1252,210 @@
   }
 
   // ---------------------------------------------------------------- rendering
+  // Everything is drawn in VW units (960x540) onto a 480x270 canvas, so one art pixel is PX = 2 units.
+  // The canvas is then scaled up by a whole number with CSS (black bars around it), never smoothed.
+  const PX = 2, LW = VW / PX, LH = VH / PX;
   const cv = document.getElementById('game');
   const ctx = cv.getContext('2d');
-  let scale = 1;
+  cv.width = LW; cv.height = LH;
   function resize() {
     const dpr = window.devicePixelRatio || 1;
-    scale = Math.min(innerWidth / VW, innerHeight / VH) * 0.98;
-    cv.style.width = Math.floor(VW * scale) + 'px';
-    cv.style.height = Math.floor(VH * scale) + 'px';
-    cv.width = Math.floor(VW * scale * dpr);
-    cv.height = Math.floor(VH * scale * dpr);
-    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    // touch screens in landscape keep a gutter each side for the on-screen buttons
+    const gutter = !touchEl.hidden && innerWidth > innerHeight ? 2 * 180 : 0;
+    const k = Math.max(1, Math.floor(Math.min(((innerWidth - gutter) * dpr) / LW, (innerHeight * dpr) / LH)));
+    cv.style.width = (LW * k) / dpr + 'px';
+    cv.style.height = (LH * k) / dpr + 'px';
   }
   addEventListener('resize', resize);
   resize();
+  function baseTransform() { ctx.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0); ctx.imageSmoothingEnabled = false; }
 
-  function baseTransform() { const dpr = window.devicePixelRatio || 1; ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0); }
+  const sn = (v) => Math.round(v / PX) * PX;   // snap to the art-pixel grid
+  // a rect snapped to whole art pixels, never thinner than one
+  function R(x, y, w, h, col) {
+    const x0 = sn(x), y0 = sn(y), x1 = Math.max(x0 + PX, sn(x + w)), y1 = Math.max(y0 + PX, sn(y + h));
+    ctx.fillStyle = col; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  }
+  // a rect in art pixels, relative to the current transform (for sprites drawn around an origin)
+  function r(x, y, w, h, col) { ctx.fillStyle = col; ctx.fillRect(x * PX, y * PX, w * PX, h * PX); }
 
-  function drawBg() {
-    const gr = ctx.createLinearGradient(0, 0, 0, VH);
-    gr.addColorStop(0, C.bg1); gr.addColorStop(1, C.bg2);
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, VW, VH);
-    ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = 0; x <= COLS; x++) { ctx.moveTo(x * TILE + 0.5, 0); ctx.lineTo(x * TILE + 0.5, VH); }
-    for (let y = 0; y <= ROWS; y++) { ctx.moveTo(0, y * TILE + 0.5); ctx.lineTo(VW, y * TILE + 0.5); }
-    ctx.stroke();
+  // ---- small offscreen painter for cached art (backgrounds, tiles, saw frames, darkness masks)
+  const HEX = {};
+  const hex = (h) => HEX[h] || (HEX[h] = (() => { let s = h.slice(1); if (s.length === 3) s = [...s].map((c) => c + c).join(''); return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16)); })());
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+  const dith = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
+  const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  function paint(W, H, fn) {
+    const d = new Float32Array(W * H * 4);
+    const c = {
+      W, H,
+      px(x, y, col, a = 1) {
+        x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H || a <= 0) return;
+        const [cr, cg, cb] = typeof col === 'string' ? hex(col) : col, i = (y * W + x) * 4, da = d[i + 3], oa = a + da * (1 - a);
+        d[i] = (cr * a + d[i] * da * (1 - a)) / oa; d[i + 1] = (cg * a + d[i + 1] * da * (1 - a)) / oa; d[i + 2] = (cb * a + d[i + 2] * da * (1 - a)) / oa; d[i + 3] = oa;
+      },
+      add(x, y, col, k) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; const [cr, cg, cb] = hex(col), i = (y * W + x) * 4; d[i] += cr * k; d[i + 1] += cg * k; d[i + 2] += cb * k; },
+      rect(x, y, w, h, col, a = 1) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) c.px(x + i, y + j, col, a); },
+      disc(cx, cy, rr, col, a = 1) { for (let y = -rr; y <= rr; y++) for (let x = -rr; x <= rr; x++) if (x * x + y * y <= rr * rr + rr * 0.6) c.px(cx + x, cy + y, col, a); },
+      glow(cx, cy, rr, col, k = 0.5) { for (let y = -rr; y <= rr; y++) for (let x = -rr; x <= rr; x++) { const f = 1 - Math.hypot(x, y) / rr; if (f > 0) c.add(cx + x, cy + y, col, k * f * f); } },
+    };
+    fn(c);
+    const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
+    const g = cvs.getContext('2d'), img = g.createImageData(W, H);
+    for (let i = 0; i < d.length; i += 4) { img.data[i] = d[i]; img.data[i + 1] = d[i + 1]; img.data[i + 2] = d[i + 2]; img.data[i + 3] = d[i + 3] * 255; }
+    g.putImageData(img, 0, 0);
+    return cvs;
   }
 
-  function text(str, x, y, size, color = C.text, align = 'center', weight = 'bold') {
-    ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
-    ctx.fillText(str, x, y);
+  // ---- the four areas of the descent, ten levels each (all three courses)
+  const AREAS = [
+    { name: 'THE UPPER HALLS', mortar: '#16121c', brick: '#2a2333', brickHi: '#352c40', stone: ['#2a2430', '#4a4352', '#6d6578'], top: ['#4f7a3a', '#6b9a48'], text: '#d8ccb0', title: '#ffae35' },
+    { name: 'THE CRYPT', mortar: '#0e0e16', brick: '#1c1c28', brickHi: '#242434', stone: ['#1e1e2a', '#3a3a4c', '#58586e'], top: ['#b8b4a0', '#d8d4c0'], text: '#c8d0e0', title: '#9bdcff' },
+    { name: 'THE FLOODED DEPTHS', mortar: '#08141a', brick: '#11262c', brickHi: '#173238', stone: ['#14282e', '#2a4a50', '#4a7076'], top: ['#3aa890', '#6ae0c0'], text: '#c0f0e0', title: '#6ae0c0' },
+    { name: 'THE MOLTEN CORE', mortar: '#0a0606', brick: '#1a1110', brickHi: '#221614', stone: ['#1a1414', '#3a2a28', '#5a4038'], top: ['#ff5a1a', '#ffb43a'], text: '#ffd8b0', title: '#ffe27a' },
+  ];
+  const areaOf = (idx) => Math.min(AREAS.length - 1, Math.floor(idx / 10));
+
+  // the wall behind everything: bricks plus each area's set dressing, painted once per area
+  const BG = [];
+  function bgArt(n) {
+    if (BG[n]) return BG[n];
+    const A = AREAS[n];
+    return (BG[n] = paint(LW, LH, (c) => {
+      c.rect(0, 0, c.W, c.H, A.mortar);
+      for (let y = 0; y < c.H; y += 8) for (let x = (y / 8) % 2 ? -8 : 0; x < c.W; x += 16) {
+        c.rect(x + 1, y + 1, 15, 7, A.brick); c.rect(x + 1, y + 1, 15, 1, A.brickHi);
+        if (hash(x, y) < 0.12) c.rect(x + 3, y + 3, 10, 3, A.mortar, 0.5);   // a worn brick
+      }
+      if (n === 1) {   // crypt: cracks, skull niches, hanging chains, cobwebs
+        for (const [x0, y0] of [[120, 20], [330, 60], [40, 150]]) { let x = x0; for (let y = y0; y < y0 + 30; y++) { x += Math.round(hash(x, y) * 2 - 1); c.px(x, y, '#08080e'); } }
+        for (const nx of [95, 255, 395]) { c.rect(nx - 6, 98, 13, 11, '#08080e'); c.rect(nx - 4, 100, 9, 7, '#a8a490'); c.rect(nx - 3, 102, 2, 2, '#08080e'); c.rect(nx + 1, 102, 2, 2, '#08080e'); c.rect(nx - 2, 106, 5, 1, '#78745e'); }
+        for (const [cx, len] of [[180, 50], [300, 34], [450, 60]]) for (let y = 0; y < len; y += 3) c.rect(cx + (y / 3) % 2, y, 2, 2, '#3a3a4c');
+        for (const [ox, sx] of [[0, 1], [c.W - 1, -1]]) for (let k = 0; k < 18; k++) { c.px(ox + sx * k, k, '#c8d0e0', 0.3); c.px(ox + sx * k, 0, '#c8d0e0', 0.2); c.px(ox, k, '#c8d0e0', 0.2); if (k % 6 === 0) for (let j = 0; j < k; j++) c.px(ox + sx * j, k, '#c8d0e0', 0.15); }
+      }
+      if (n === 2) {   // flooded: water stains running down, a waterline, still water in the lower third
+        for (let x = 0; x < c.W; x++) { const run = hash(x, 7) < 0.08 ? 20 + hash(x, 9) * 40 : 0; for (let y = 0; y < run; y++) c.px(x, y + 9, '#2a5a58', 0.35 * (1 - y / run)); }
+        for (let y = 170; y < c.H; y++) for (let x = 0; x < c.W; x++) c.px(x, y, y === 170 ? '#4aa0a0' : (y - 170) % 6 === 0 && hash(x >> 3, y) < 0.4 ? '#2a6a70' : '#103a44', y === 170 ? 0.8 : 0.6);
+        for (const [x, y, col] of [[150, 150, '#6ae0c0'], [395, 160, '#9a8cff'], [60, 162, '#6ae0c0']]) { c.glow(x, y, 18, col, 0.3); for (let k = 0; k < 3; k++) { const h = 7 - k * 2; for (let j = 0; j < h; j++) c.rect(x - 4 + k * 4, y - j, 2, 1, j > h - 3 ? '#ffffff' : col); } }
+      }
+      if (n === 3) {   // molten: lava falls far back, glowing cracks, heat from below
+        for (const lx of [60, 300]) for (let y = 0; y < c.H; y++) for (let i = 0; i < 9; i++) { const k = dith(lx + i, y) < 0.5 + 0.3 * Math.sin((y + i * 3) / 5) ? '#ff8a2a' : '#c8401a'; c.px(lx + i, y, i === 0 || i === 8 ? '#701a14' : k, 0.55); }
+        for (let y = 120; y < c.H; y++) for (let x = 0; x < c.W; x++) if (dith(x, y) < (y - 120) / 220) c.add(x, y, '#ff4a10', 0.15);
+        for (const [x0, y0] of [[140, 30], [400, 40], [230, 90], [20, 60]]) { let x = x0; for (let y = y0; y < y0 + 40; y++) { x += Math.round(hash(x, y) * 2 - 1); c.px(x, y, '#ff6a1a'); c.add(x + 1, y, '#ff4a10', 0.2); c.add(x - 1, y, '#ff4a10', 0.2); } }
+      }
+    }));
+  }
+  // block faces: a repeating brick tile, and a ragged top edge (moss, bone, algae, lava) per area
+  const TILES = [];
+  function tileArt(n) {
+    if (TILES[n]) return TILES[n];
+    const A = AREAS[n], [base, mid, hi] = A.stone;
+    const face = paint(28, 14, (c) => {
+      c.rect(0, 0, 28, 14, base);
+      for (const j of [0, 7]) for (const i of j ? [7, 21] : [0, 14]) for (let k = 1; k < 14; k++) {
+        const x = (i + k) % 28;
+        c.rect(x, j + 1, 1, 6, mid); c.px(x, j + 1, hi);
+        if (n === 3 && k > 3 && k < 8 && hash(i, j) < 0.5) c.px(x, j + 4, '#ff6a1a');
+        if (n === 2 && k === 2) c.px(x, j + 2, '#9bf0e0', 0.5);
+      }
+    });
+    const top = paint(60, 5, (c) => {
+      for (let i = 0; i < 60; i++) {
+        const t = hash(i, n + 1);
+        c.px(i, 0, A.top[t < 0.5 ? 0 : 1]); if (t < 0.3) c.px(i, 1, A.top[0]);
+        if (n === 1 && t > 0.85) c.rect(i, 1, 1, 3, A.top[1]);
+        if (n === 2 && t > 0.9) c.rect(i, 1, 1, 4, '#6ae0c0', 0.7);
+      }
+    });
+    return (TILES[n] = { face: ctx.createPattern(face, 'repeat'), top: ctx.createPattern(top, 'repeat') });
+  }
+  // fill a rect with a pattern whose pixels are art pixels, anchored at (ax, ay)
+  function patternRect(pat, x, y, w, h, ax, ay) {
+    pat.setTransform(new DOMMatrix([PX, 0, 0, PX, ax, ay]));
+    ctx.fillStyle = pat; ctx.fillRect(x, y, w, h);
   }
 
-  function roundRect(x, y, w, h, r) {
-    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  // ---- pixelfx sprite sheets (assets/fx, frame data in js/fx-data.js)
+  const FXIMG = {};
+  for (const name in window.FX_DATA || {}) { FXIMG[name] = new Image(); FXIMG[name].src = `assets/fx/${name}.png`; }
+  function drawFx(name, t, x, y, a = 1) {
+    const m = window.FX_DATA && FX_DATA[name], img = FXIMG[name];
+    if (!m || !img.naturalWidth) return;
+    let f = Math.floor(t * m.fps); f = m.loop ? ((f % m.n) + m.n) % m.n : Math.min(f, m.n - 1);
+    ctx.globalAlpha = a;
+    ctx.drawImage(img, (f % m.cols) * m.w, Math.floor(f / m.cols) * m.h, m.w, m.h, sn(x) - m.px * PX, sn(y) - m.py * PX, m.w * PX, m.h * PX);
+    ctx.globalAlpha = 1;
+  }
+  // one-shot effects in the level (death poofs), in VW units at their pivot
+  let fxs = [];
+  function spawnFx(name, x, y) { fxs.push({ name, x, y, t: 0 }); }
+  function updateFx(dt) {
+    for (const f of fxs) f.t += dt;
+    fxs = fxs.filter((f) => f.t < FX_DATA[f.name].n / FX_DATA[f.name].fps);
+  }
+
+  // ---- text: BoldPixels (YukiPixels, CC BY-SA 4.0) at its native 16px or whole multiples of it
+  const fsz = (size) => (size <= 28 ? 32 : size <= 60 ? 64 : 96);
+  function text(str, x, y, size, color = C.text, align = 'center', _weight, outline) {
+    str = String(str).replace(/✕/g, '×');
+    const s = fsz(size);
+    ctx.font = `${s}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    const w = ctx.measureText(str).width;
+    const lx = sn(align === 'center' ? x - w / 2 : align === 'right' ? x - w : x), by = sn(y + s / 4);
+    if (outline) { ctx.fillStyle = outline; for (const [dx, dy] of [[-PX, 0], [PX, 0], [0, -PX], [0, PX]]) ctx.fillText(str, lx + dx, by + dy); }
+    ctx.fillStyle = color; ctx.fillText(str, lx, by);
+    return w;
+  }
+  // the font has no skull, so death counts get this one
+  function skullIcon(x, y, col) {
+    x = sn(x); y = sn(y);
+    R(x + 2, y, 8, 6, col); R(x, y + 2, 12, 4, col); R(x + 2, y + 6, 8, 4, col);
+    R(x + 2, y + 2, 2, 2, C.bg1); R(x + 8, y + 2, 2, 2, C.bg1); R(x + 4, y + 8, 2, 2, C.bg1); R(x + 6, y + 8, 2, 2, C.bg1);
+  }
+
+  function drawBg(n = 0) { ctx.drawImage(bgArt(n), 0, 0, VW, VH); }
+
+  // wall lights and life behind the level; never anything that could pass for a hazard
+  function drawDecor(n, t) {
+    if (n === 0) for (const tx of [5, 13, 21, 29]) drawFx('torch', t + tx * 0.37, tx * TILE, 6.2 * TILE);
+    if (n === 1) {
+      for (const tx of [9, 25]) drawFx('torch-blue', t + tx * 0.37, tx * TILE, 6.2 * TILE);
+      const bx = ((t * 40) % (VW + 600)) - 300;   // a bat crosses the top every so often
+      drawFx('bat', t, bx, 2.6 * TILE, 0.55);
+    }
+    if (n === 2) for (const tx of [7, 24]) drawFx('torch-green', t + tx * 0.37, tx * TILE, 6.2 * TILE);
+    // ambient motes: dust falls in the crypt, spores drift in the depths, embers rise in the core
+    if (n >= 1) for (let k = 0; k < 28; k++) {
+      const sx = hash(k, n) * VW, sp = 10 + hash(n, k) * 18, ph = hash(k, k + n) * VH;
+      if (n === 1) R(sx + Math.sin(t + k) * 6, (ph + t * sp) % VH, PX, PX, 'rgba(200,208,224,0.35)');
+      if (n === 2 && k % 2) R(sx + Math.sin(t * 0.7 + k) * 14, (ph - t * sp * 0.5 + VH * 4) % VH, PX, PX, 'rgba(155,240,224,0.7)');
+      if (n === 3) R(sx + Math.sin(t * 2 + k) * 8, (ph - t * sp * 2.4 + VH * 40) % VH, PX, PX, k % 3 ? '#ff8a2a' : '#ffe27a');
+    }
   }
 
   function drawButton(bt) {
-    const x = bt.x * TILE, y = bt.y * TILE, w = bt.w * TILE, depth = bt.down ? 3 : 7;
-    ctx.fillStyle = C.blockEdge; ctx.fillRect(x - 2, y - 3, w + 4, 3);
-    ctx.save(); ctx.shadowColor = bt.color; ctx.shadowBlur = bt.down ? 14 : 6;
-    ctx.fillStyle = bt.color; ctx.fillRect(x + 3, y - depth, w - 6, depth - 2); ctx.restore();
+    const x = bt.x * TILE, y = bt.y * TILE, w = bt.w * TILE, depth = bt.down ? 2 : 6;
+    R(x - 2, y - 4, w + 4, 4, '#4a4352');
+    R(x + 4, y - 4 - depth, w - 8, depth, bt.color);
+    R(x + 4, y - 4 - depth, w - 8, PX, 'rgba(255,255,255,0.45)');
   }
 
   function drawCrate(b) {
     const j = b.armed && !b.spiky ? (Math.random() - 0.5) * 4 : 0;
     const x = b.x * TILE + j, y = b.y * TILE, w = b.w * TILE, h = b.h * TILE;
     if (b.spiky) {
-      ctx.fillStyle = C.spike;
-      ctx.beginPath();
       const cx = x + w / 2, cy = y + h / 2;
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2, r = i % 2 ? w * 0.5 : w * 0.85;
-        ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      for (let i = 0; i < 16; i++) {   // bone spikes all round
+        const a = (i / 16) * Math.PI * 2, len = i % 2 ? w * 0.5 : w * 0.85;
+        for (let s = 0; s < len; s += PX) R(cx + Math.cos(a) * s - 1, cy + Math.sin(a) * s - 1, PX, PX, C.spike);
       }
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = C.danger; ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+      R(x + 4, y + 4, w - 8, h - 8, '#5a1010'); R(x + 6, y + 6, w - 12, h - 12, C.danger);
+      R(x + w * 0.3, y + h * 0.35, 4, 4, '#fff'); R(x + w * 0.62, y + h * 0.35, 4, 4, '#fff'); R(x + w * 0.32, y + h * 0.62, w * 0.36, 2, '#2a0808');
       return;
     }
-    ctx.fillStyle = C.crateDark; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = C.crate; ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
-    ctx.strokeStyle = C.crateDark; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(x + 4, y + 4); ctx.lineTo(x + w - 4, y + h - 4); ctx.moveTo(x + w - 4, y + 4); ctx.lineTo(x + 4, y + h - 4); ctx.stroke();
+    R(x, y, w, h, '#3a2010'); R(x + 2, y + 2, w - 4, h - 4, C.crate);
+    for (let k = 12; k < h - 4; k += 12) R(x + 2, y + k, w - 4, 2, '#5e3a1c');
+    R(x, y + 6, w, 6, '#6b6b78'); R(x, y + h - 12, w, 6, '#6b6b78'); R(x, y + 6, w, 2, '#9a9aa8'); R(x, y + h - 12, w, 2, '#9a9aa8');
   }
 
   function drawBlock(b, L) {
@@ -885,146 +1463,201 @@
     if (b.crate) return drawCrate(b);
     let ox = 0, oy = 0;
     if (b.pending) { ox = (Math.random() - 0.5) * 3; oy = (Math.random() - 0.5) * 2; }
-    const x = b.x * TILE + ox, y = b.y * TILE + oy, w = b.w * TILE, h = b.h * TILE;
+    const x = sn(b.x * TILE + ox), y = sn(b.y * TILE + oy), w = sn(b.w * TILE), h = sn(b.h * TILE);
     if (b.hidden) {
-      // a cluster of glowing star twinkles, staggered so a few are always shining
-      ctx.save(); ctx.fillStyle = C.portal; ctx.shadowColor = C.portal; ctx.shadowBlur = 10;
+      // a few gold twinkles, staggered so one is always shining
       const n = Math.max(3, Math.round(b.w * 2));
       for (let i = 0; i < n; i++) {
         const ph = (L.t + b.sparkle + i * (1.6 / n) * 1.7) % 1.6;
         if (ph >= 0.7) continue;
-        const k = Math.sin((ph / 0.7) * Math.PI), s = 2 + 5 * k;
+        const k = Math.sin((ph / 0.7) * Math.PI), s = Math.round(1 + 2 * k) * PX;
         const sx = x + w * ((b.sparkle * 7 + i * 0.618) % 1), sy = y + h * (0.2 + 0.6 * ((b.sparkle * 3 + i * 0.382) % 1));
-        ctx.globalAlpha = 0.9 * k;
-        ctx.beginPath();   // four-point star
-        ctx.moveTo(sx, sy - s); ctx.lineTo(sx + s * 0.25, sy - s * 0.25); ctx.lineTo(sx + s, sy); ctx.lineTo(sx + s * 0.25, sy + s * 0.25);
-        ctx.lineTo(sx, sy + s); ctx.lineTo(sx - s * 0.25, sy + s * 0.25); ctx.lineTo(sx - s, sy); ctx.lineTo(sx - s * 0.25, sy - s * 0.25);
-        ctx.fill();
+        ctx.globalAlpha = 0.95 * k;
+        R(sx - s, sy, s * 2 + PX, PX, C.portal); R(sx, sy - s, PX, s * 2 + PX, C.portal); R(sx, sy, PX, PX, '#fff8d6');
       }
-      ctx.restore();
+      ctx.globalAlpha = 1;
       return;
     }
+    // the texture rides along when a block moves, and lines up across blocks that haven't
+    if (b.bx0 === undefined) { b.bx0 = b.x; b.by0 = b.y; }
+    const T = tileArt(areaOf(L.idx)), ax = sn((b.x - b.bx0) * TILE + ox), ay = sn((b.y - b.by0) * TILE + oy);
     if (b.ghost) ctx.globalAlpha = 0.14;   // see-through: a secret room drawn behind it
-    ctx.fillStyle = C.blockEdge; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = C.block; ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
-    ctx.fillStyle = C.blockTop; ctx.fillRect(x + 2, y + 2, w - 4, 3);
-    if (b.link) {
-      ctx.fillStyle = b.link;
-      for (let k = 0; k * 12 < h - 8; k++) ctx.fillRect(x + w / 2 - 3, y + 6 + k * 12, 6, 6);
+    patternRect(T.face, x, y, w, h, ax, ay);
+    patternRect(T.top, x, y, w, Math.min(h, 5 * PX), ax, y);
+    R(x, y + h - PX, w, PX, 'rgba(0,0,0,0.35)');
+    if (b.link) {   // linked to a button of the same colour: a column of gems
+      for (let k = 0; k * 12 < h - 8; k++) { R(x + w / 2 - 4, y + 6 + k * 12, 8, 6, '#0c080c'); R(x + w / 2 - 2, y + 6 + k * 12, 4, 6, b.link); R(x + w / 2 - 4, y + 8 + k * 12, 8, 2, b.link); }
     }
     ctx.globalAlpha = 1;
-    if (b.flash > 0) { ctx.globalAlpha = b.flash / 0.4; ctx.fillStyle = C.portal; ctx.fillRect(x, y, w, h); ctx.globalAlpha = 1; }
+    if (b.flash > 0) { ctx.globalAlpha = (b.flash / 0.4) * (save.calm ? 0.3 : 1); R(x, y, w, h, C.portal); ctx.globalAlpha = 1; }
   }
 
   function drawLadder(l) {
     const x = l.x * TILE, y = l.y * TILE, w = l.w * TILE, h = l.h * TILE;
-    ctx.fillStyle = C.crate;
-    ctx.fillRect(x + 3, y, 4, h); ctx.fillRect(x + w - 7, y, 4, h);
-    for (let k = 6; k < h; k += 12) ctx.fillRect(x + 3, y + k, w - 6, 3);
+    R(x + 4, y, 4, h, '#6e4a2a'); R(x + w - 8, y, 4, h, '#6e4a2a');
+    for (let k = 6; k < h; k += 12) { R(x + 4, y + k, w - 8, 4, '#8a5a2b'); R(x + 4, y + k, w - 8, PX, '#a8754f'); }
   }
 
   function drawSpike(s) {
     if (s.out <= 0.01) return;
-    const hgt = 0.62 * TILE * s.out;
-    ctx.fillStyle = C.spike;
-    ctx.beginPath();
-    // spread whole triangles over the exact width, so fractional rows don't spill into their neighbours
-    const n = Math.max(1, Math.round(s.w)), tw = (s.w / n) * TILE;
+    const hgt = Math.max(1, Math.round((0.62 * TILE * s.out) / PX));   // in art pixels
+    // whole triangles spread over the exact width, so fractional rows don't spill into their neighbours
+    const n = Math.max(1, Math.round(s.w)), tw = (s.w / n) * TILE, up = s.dir === 'up';
     for (let i = 0; i < n; i++) {
-      const x0 = s.x * TILE + i * tw, y0 = s.y * TILE;
-      if (s.dir === 'up') { ctx.moveTo(x0 + 2, y0); ctx.lineTo(x0 + tw / 2, y0 - hgt); ctx.lineTo(x0 + tw - 2, y0); }
-      else { ctx.moveTo(x0 + 2, y0); ctx.lineTo(x0 + tw / 2, y0 + hgt); ctx.lineTo(x0 + tw - 2, y0); }
+      const x0 = sn(s.x * TILE + i * tw), x1 = sn(s.x * TILE + (i + 1) * tw), mid = sn((x0 + x1) / 2), half = (x1 - x0) / 2 - PX, y0 = sn(s.y * TILE);
+      for (let j = 0; j < hgt; j++) {
+        const hw = sn((half * (j + 1)) / hgt), yy = up ? y0 - (hgt - j) * PX : y0 + (hgt - j - 1) * PX;
+        R(mid - hw, yy, hw, PX, '#f4ecd8'); R(mid, yy, PX, PX, C.spike); R(mid + PX, yy, hw, PX, '#9a8c70');
+      }
+      R(x0 + PX, up ? y0 - PX : y0, x1 - x0 - 2 * PX, PX, '#5a5048');
     }
-    ctx.fill();
   }
 
-  function drawDoor(d, t) {
-    const cx = (d.x + d.w / 2) * TILE, cy = (d.y + d.h / 2) * TILE, rx = (d.w / 2) * TILE, ry = (d.h / 2) * TILE;
-    ctx.save();
-    ctx.shadowColor = C.portal; ctx.shadowBlur = 18;
-    ctx.fillStyle = '#0a2e3a';
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = C.portal; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
-    for (let i = 1; i <= 3; i++) {
-      const k = 1 - i * 0.24;
-      ctx.globalAlpha = 0.25 + 0.2 * i;
-      ctx.setLineDash([6, 7]); ctx.lineDashOffset = (t * 30 * (i % 2 ? 1 : -1));
-      ctx.beginPath(); ctx.ellipse(cx, cy, rx * k, ry * k, 0, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.restore();
+  function drawDoor(d, t, L) {
+    // real and fake portals are the same sprite: that's the joke
+    drawFx(areaOf(L.idx) === 3 ? 'portal-hot' : 'portal', t, (d.x + d.w / 2) * TILE, (d.y + d.h) * TILE + 2);
   }
 
+  // saws: pre-painted frames per radius, 8 steps through one tooth
+  const SAWS = {};
+  function sawArt(rpx, step) {
+    const key = rpx + ':' + step;
+    if (SAWS[key]) return SAWS[key];
+    const S = 2 * (rpx + 4);
+    return (SAWS[key] = paint(S, S, (c) => {
+      const cx = S / 2, rot = (step / 8) * ((Math.PI * 2) / 10);
+      for (let y = -rpx - 3; y <= rpx + 3; y++) for (let x = -rpx - 3; x <= rpx + 3; x++) {
+        const d = Math.hypot(x, y), a = Math.atan2(y, x) + rot, f = (((a / (Math.PI * 2)) * 10) % 1 + 1) % 1, tooth = rpx + (f < 0.5 ? 3 * (1 - f * 2) : 0);
+        if (d <= tooth) c.px(cx + x, cx + y, d > rpx - 1 ? '#d8b088' : x + y < 0 ? '#a8754f' : '#6e4a36');
+      }
+      c.disc(cx, cx, Math.max(1, Math.round(rpx * 0.3)), '#2a1a14'); c.px(cx - 1, cx - 1, '#c83a2a');
+    }));
+  }
   function drawSaw(s) {
-    const cx = s.x * TILE, cy = s.y * TILE, r = s.r * TILE;
-    ctx.save(); ctx.translate(cx, cy); ctx.rotate(s.rot);
-    ctx.fillStyle = C.saw; ctx.beginPath();
-    const teeth = 12;
-    for (let i = 0; i < teeth * 2; i++) {
-      const a = (i / (teeth * 2)) * Math.PI * 2, rr = i % 2 ? r * 0.78 : r;
-      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    const rpx = Math.max(3, Math.round((s.r * TILE) / PX)), step = ((Math.floor((s.rot / ((Math.PI * 2) / 10)) * 8) % 8) + 8) % 8;
+    const art = sawArt(rpx, step);
+    ctx.drawImage(art, sn(s.x * TILE) - art.width, sn(s.y * TILE) - art.height, art.width * PX, art.height * PX);
+  }
+
+  // ---- bosses: js/bosses.js paints them with this kit. r() is in art pixels from the current origin,
+  // R() in screen units; at(x, y, fn) moves the origin to tile (x, y) and mirrors it when flip is set.
+  const D = {
+    ctx, R, r, sn, PX, TILE, VW, VH, C, text,
+    get calm() { return save.calm; },
+    at(x, y, fn, flip) {
+      ctx.save(); ctx.translate(sn(x * TILE), sn(y * TILE)); if (flip) ctx.scale(-1, 1); fn(); ctx.restore();
+    },
+    saw(x, y, rad, rot) { drawSaw({ x, y, r: rad, rot }); },
+    crate(b) { drawCrate(b); },
+    door(b, t, L) { drawDoor(b, t, L); },
+    // a filled pixel disc (radius in art pixels), centred on tile (x, y)
+    disc(x, y, rpx, col) {
+      const cx = sn(x * TILE), cy = sn(y * TILE);
+      for (let j = -rpx; j < rpx; j++) { const hw = Math.round(Math.sqrt(rpx * rpx - (j + 0.5) * (j + 0.5))); R(cx - hw * PX, cy + j * PX, hw * 2 * PX, PX, col); }
+    },
+  };
+  function drawBoss(b, L, t) {
+    if (b.dead) return;
+    const art = window.BOSSES && BOSSES[b.id];
+    if (!art) return;
+    // after a hit it blinks (reduce flashing: a steady half-fade instead)
+    const blink = b.inv > 0 && !L.cine && (save.calm ? (ctx.globalAlpha = 0.6, false) : Math.floor(b.inv * 12) % 2 === 1);
+    if (!blink) art.draw(b, L, t, D);
+    ctx.globalAlpha = 1;
+  }
+  function drawBossLit(b, L, t) {
+    const art = window.BOSSES && BOSSES[b.id];
+    if (!b.dead && art && art.lit) art.lit(b, L, t, D);
+  }
+  // the quick-time prompt: the keys as stone tiles, the next one framed in gold, a fuse burning down under them
+  const QTE_GLYPH = { left: '←', right: '→', jump: '↑' };
+  function drawQte(L) {
+    const q = L.qte;
+    if (q) {
+      const left = Math.max(0, 1 - q.t / q.time), cy = 150;
+      ctx.fillStyle = 'rgba(10,8,12,0.72)'; ctx.fillRect(0, cy - 74, VW, 156);
+      const pulse = save.calm ? 0 : Math.floor(q.t * 8) % 2;
+      text(q.label, VW / 2, cy - 44, 36, pulse ? '#ffe27a' : C.portal, 'center', null, '#2a0a0a');
+      if (q.mash) {
+        panel(VW / 2 - 34, cy - 18, 68, 60, true);
+        text(QTE_GLYPH.jump, VW / 2, cy + 12, 36, C.text);
+        text(`MASH ${q.n} / ${q.mash}`, VW / 2, cy + 62, 16, C.text);
+      } else {
+        const n = q.keys.length, w = 60, gap = 14, x0 = VW / 2 - (n * w + (n - 1) * gap) / 2;
+        q.keys.forEach((k, i) => {
+          const x = x0 + i * (w + gap), done = i < q.i;
+          panel(x, cy - 18, w, 56, i === q.i, done);
+          text(QTE_GLYPH[k], x + w / 2, cy + 10, 32, done ? C.dim : C.text);
+        });
+      }
+      R(VW / 2 - 200, cy + 76, 400, 6, '#0c080c'); R(VW / 2 - 198, cy + 78, sn(396 * left), 2, left < 0.3 ? C.danger : C.portal);
     }
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = C.danger; ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+    if (L.qteFx) {
+      const f = L.qteFx;
+      ctx.globalAlpha = clamp((0.7 - f.t) / 0.25, 0, 1);
+      text(f.ok ? 'NICE!' : 'MISSED', VW / 2, 150, 54, f.ok ? C.flag : C.danger, 'center', null, '#0a080c');
+      ctx.globalAlpha = 1;
+    }
   }
 
   function drawLaser(l, t) {
     const x = l.x * TILE, y = l.y * TILE, w = l.w * TILE, h = l.h * TILE, vert = l.h >= l.w;
-    ctx.save();
     if (l.live) {
-      ctx.shadowColor = C.danger; ctx.shadowBlur = 16;
-      ctx.fillStyle = C.danger; ctx.fillRect(x, y, w, h);
-      ctx.shadowBlur = 0; ctx.fillStyle = '#ffd6dd';
-      if (vert) ctx.fillRect(x + w / 2 - 1.5, y, 3, h); else ctx.fillRect(x, y + h / 2 - 1.5, w, 3);
+      ctx.globalAlpha = 0.35; R(x - (vert ? 2 : 0), y - (vert ? 0 : 2), w + (vert ? 4 : 0), h + (vert ? 0 : 4), C.danger); ctx.globalAlpha = 1;
+      R(x, y, w, h, C.danger);
+      if (vert) R(x + w / 2 - 1, y, PX, h, '#ffd6dd'); else R(x, y + h / 2 - 1, w, PX, '#ffd6dd');
     } else {
-      ctx.globalAlpha = l.warn ? 0.4 + 0.4 * Math.sin(t * 60) : 0.18;
-      ctx.fillStyle = C.danger;
-      if (vert) ctx.fillRect(x + w / 2 - 1, y, 2, h); else ctx.fillRect(x, y + h / 2 - 1, w, 2);
+      ctx.globalAlpha = l.warn ? (save.calm ? 0.75 : Math.sin(t * 60) > 0 ? 0.9 : 0.3) : 0.25;
+      if (vert) for (let j = 0; j < h; j += 6) R(x + w / 2 - 1, y + j, PX, PX, C.danger);
+      else for (let j = 0; j < w; j += 6) R(x + j, y + h / 2 - 1, PX, PX, C.danger);
+      ctx.globalAlpha = 1;
     }
-    ctx.restore();
     // emitters at both ends
-    ctx.fillStyle = C.blockEdge;
-    if (vert) { ctx.fillRect(x - 4, y, w + 8, 5); ctx.fillRect(x - 4, y + h - 5, w + 8, 5); }
-    else { ctx.fillRect(x, y - 4, 5, h + 8); ctx.fillRect(x + w - 5, y - 4, 5, h + 8); }
+    if (vert) { R(x - 4, y, w + 8, 6, '#4a4352'); R(x - 4, y + h - 6, w + 8, 6, '#4a4352'); R(x + w / 2 - 1, y + 2, PX, PX, C.danger); }
+    else { R(x, y - 4, 6, h + 8, '#4a4352'); R(x + w - 6, y - 4, 6, h + 8, '#4a4352'); R(x + 2, y + h / 2 - 1, PX, PX, C.danger); }
   }
 
   function drawPad(pd, t) {
-    const b = padBox(pd), x = b.x * TILE, y = b.y * TILE, w = b.w * TILE, h = b.h * TILE;
-    ctx.save(); ctx.shadowColor = C.pad; ctx.shadowBlur = 12 + Math.sin(t * 5) * 5;
-    ctx.fillStyle = C.pad; ctx.fillRect(x, y, w, h); ctx.restore();
-    ctx.fillStyle = C.pad; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 5);
-    const n = Math.round(pd.w * 2);
-    for (let i = 0; i < n; i++) {
-      const ax = x + (i + 0.5) * (w / n), up = pd.g < 0, ay = up ? y - 8 - ((t * 20) % 10) : y + h + 8 + ((t * 20) % 10);
-      ctx.beginPath(); ctx.moveTo(ax - 5, ay + (up ? 5 : -5)); ctx.lineTo(ax, ay); ctx.lineTo(ax + 5, ay + (up ? 5 : -5)); ctx.fill();
+    const b = padBox(pd), x = b.x * TILE, y = b.y * TILE, w = b.w * TILE, h = b.h * TILE, up = pd.g < 0;
+    R(x, y, w, h, '#2a2430'); R(x + 2, up ? y : y + h - 4, w - 4, 4, C.pad);
+    const n = Math.round(pd.w * 2), on = Math.sin(t * 5) > 0;
+    for (let i = 0; i < n; i++) {   // chevrons that climb away from the pad
+      const ax = x + (i + 0.5) * (w / n), k = Math.floor((t * 6) % 3), ay = up ? y - 6 - k * 6 : y + h + 6 + k * 6;
+      ctx.globalAlpha = on ? 0.9 : 0.6;
+      R(ax - 1, ay, PX, PX, '#c684ff'); R(ax - 3, ay + (up ? 2 : -2), PX, PX, '#c684ff'); R(ax + 1, ay + (up ? 2 : -2), PX, PX, '#c684ff');
     }
     ctx.globalAlpha = 1;
   }
 
   function drawFlag(f, t) {
     const x = (f.x + 0.45) * TILE, top = f.y * TILE, bot = (f.y + f.h) * TILE;
-    ctx.fillStyle = C.blockEdge; ctx.fillRect(x, top, 3, bot - top);
-    const col = f.evil ? C.danger : C.flag, wave = Math.sin(t * 6) * 3;
-    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x + 3, top); ctx.lineTo(x + 30, top + 8 + wave); ctx.lineTo(x + 3, top + 17); ctx.fill();
+    R(x, top, 4, bot - top, '#6b6b78');
+    const col = f.evil ? C.danger : C.flag, wave = Math.sin(t * 6) > 0 ? 2 : 0;
+    for (let j = 0; j < 9; j++) R(x + 4, top + j * PX + (j > 4 ? wave : 0), (11 - Math.abs(j - 4) * 2) * PX, PX, col);
+    if (f.evil) { R(x + 8, top + 6, PX, PX, '#000'); R(x + 12, top + 6, PX, PX, '#000'); }
   }
 
+  // the knight: a small helmeted blob drawn to its hitbox (0.8 x 0.9 tiles = 12 x 13 art pixels)
   function drawPlayer(p, L) {
     if (p.dead || p.done) return;
-    const cx = (p.x + p.w / 2) * TILE, base = L.g > 0 ? (p.y + p.h) * TILE : p.y * TILE;
-    const w = P.w * TILE * p.sx, h = P.h * TILE * p.sy, k = p.w / P.w;   // k < 1: shrunk player
+    const k = p.w / P.w;   // k < 1: shrunk player
+    const cx = sn((p.x + p.w / 2) * TILE), base = sn(L.g > 0 ? (p.y + p.h) * TILE : p.y * TILE);
+    const skin = SKINS[p.idx || 0], o = '#0c080c';
+    const w = Math.max(6, Math.round(12 * (p.sx || 1))), h = Math.max(6, Math.round(13 * (p.sy || 1)));
     ctx.save();
     ctx.translate(cx, base);
     ctx.scale(k, L.g < 0 ? -k : k);
-    const skin = SKINS[p.idx || 0];
-    ctx.fillStyle = skin.dark; roundRect(-w / 2, -h, w, h, 5); ctx.fill();
-    ctx.fillStyle = skin.main; roundRect(-w / 2 + 1.5, -h + 1.5, w - 3, h - 5, 4); ctx.fill();
-    // eyes
-    const look = p.face * 2.5, ey = -h * 0.62;
-    for (const ex of [-5, 5]) {
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(ex + look * 0.6, ey, 3.6, 4.4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = C.eye; ctx.beginPath(); ctx.arc(ex + look, ey + (L.invert ? -1 : 0.8), 1.9, 0, Math.PI * 2); ctx.fill();
+    const l = -Math.round(w / 2), t = -h;
+    r(l - 1, t - 1, w + 2, h + 1, o);
+    r(l, t, w, h, skin.dark); r(l, t, w, h - 3, skin.main); r(l + 1, t + 4, 1, Math.max(1, h - 8), skin.hi);
+    r(l, t, w, 4, '#8a8494'); r(l, t, w, 1, '#c8c4d0');                       // helmet
+    r(l + 2, t - 2, w - 4, 2, skin.plume); r(l + 3, t - 3, w - 6, 1, skin.plume);  // crest
+    const look = p.face < 0 ? -1 : p.face > 0 ? 1 : 0, ey = t + 5, py = L.invert ? 0 : 1;
+    for (const ex of [2, w - 5]) { r(l + ex, ey, 3, 3, '#ffffff'); r(l + ex + 1 + Math.max(0, look) - (look < 0 ? 1 : 0), ey + py, 2, 2, o); }
+    // feet while running
+    if (L.t !== undefined && p.grounded && Math.abs(p.vx) > 1) {
+      const s = Math.floor(L.t * 10) % 2;
+      r(l + 1 + s * 2, 0, 3, 1, o); r(l + w - 4 - s * 2, 0, 3, 1, o);
     }
     ctx.restore();
   }
@@ -1034,13 +1667,11 @@
     if (a.dead || b.dead) return;
     const ax = (a.x + a.w / 2) * TILE, ay = (a.y + a.h / 2) * TILE, bx = (b.x + b.w / 2) * TILE, by = (b.y + b.h / 2) * TILE;
     const d = Math.hypot(bx - ax, by - ay) / TILE, sag = Math.max(0, L.rope - d) * 0.55 * TILE * L.g;
-    const mx = (ax + bx) / 2, my = (ay + by) / 2 + sag;
-    const n = 16;
+    const mx = (ax + bx) / 2, my = (ay + by) / 2 + sag, n = 18;
     for (let i = 0; i <= n; i++) {
       const t = i / n, u = 1 - t;
       const x = u * u * ax + 2 * u * t * mx + t * t * bx, y = u * u * ay + 2 * u * t * my + t * t * by;
-      ctx.strokeStyle = a.taut ? C.danger : C.saw; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(x, y, 3.2, 2.2, Math.atan2(by - ay, bx - ax) + (i % 2 ? Math.PI / 2 : 0), 0, Math.PI * 2); ctx.stroke();
+      R(x - 2, y - 2, 4, 4, a.taut ? C.danger : i % 2 ? '#6b6b78' : '#9a9aa8');
     }
   }
 
@@ -1049,23 +1680,36 @@
     if (p.dead) return;
     const x = (p.x + p.w / 2) * TILE, y = (L.g > 0 ? p.y - 0.9 : p.y + p.h + 0.9) * TILE - Math.min(b.t, 0.3) * 20 * L.g;
     ctx.globalAlpha = clamp((1.4 - b.t) / 0.3, 0, 1);
-    ctx.font = `bold 14px ${FONT}`;
-    const w = ctx.measureText(b.str).width + 14;
-    ctx.fillStyle = 'rgba(232,230,240,0.95)'; roundRect(x - w / 2, y - 12, w, 24, 6); ctx.fill();
-    text(b.str, x, y + 1, 14, C.bg1);
+    ctx.font = `32px ${FONT}`;
+    const w = sn(ctx.measureText(b.str).width + 16), bx = sn(x - w / 2), by = sn(y - 12);
+    R(bx, by, w, 24, '#d8ccb0'); R(bx + PX, by - PX, w - 2 * PX, PX, '#d8ccb0'); R(bx + PX, by + 24, w - 2 * PX, PX, '#d8ccb0'); R(sn(x), by + 26, PX, PX, '#d8ccb0');
+    text(b.str, x, y, 14, '#1a1410');
     ctx.globalAlpha = 1;
   }
 
+  // darkness: a dithered circle of light around the player, painted once per radius
+  const DARK = {};
+  function darkArt(rpx) {
+    if (DARK[rpx]) return DARK[rpx];
+    const S = rpx * 2 + 2;
+    return (DARK[rpx] = paint(S, S, (c) => {
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const f = (Math.hypot(x - S / 2, y - S / 2) - rpx * 0.55) / (rpx * 0.45);
+        if (f > dith(x, y)) c.px(x, y, '#05050e');
+      }
+    }));
+  }
+
   function drawLevel(L) {
-    const t = L.t;
+    const t = L.t, n = areaOf(L.idx);
     ctx.save();
-    if (L.shakeT > 0) ctx.translate((Math.random() - 0.5) * L.shakeMag * TILE, (Math.random() - 0.5) * L.shakeMag * TILE);
+    if (L.shakeT > 0 && !save.calm) ctx.translate(sn((Math.random() - 0.5) * L.shakeMag * TILE), sn((Math.random() - 0.5) * L.shakeMag * TILE));
     if (L.view.mirror) { ctx.translate(VW, 0); ctx.scale(-1, 1); }
     if (L.view.flip) { ctx.translate(0, VH); ctx.scale(1, -1); }
-    drawBg();
-    for (const tx of L.texts) text(tx.str, tx.x * TILE, tx.y * TILE, 18, C.dim, 'left', 'normal');
+    drawBg(n);
+    drawDecor(n, t);
     for (const f of L.flags) drawFlag(f, t);
-    for (const d of L.doors) drawDoor(d, t);
+    for (const d of L.doors) drawDoor(d, t, L);
     for (const s of L.spikes) drawSpike(s);
     for (const l of L.ladders) drawLadder(l);
     for (const s of L.saws) if (s.buried) drawSaw(s);   // drawn under blocks: only the exposed half shows
@@ -1073,52 +1717,146 @@
     for (const pd of L.pads) drawPad(pd, t);
     for (const bt of L.buttons) drawButton(bt);
     for (const s of L.saws) if (!s.buried) drawSaw(s);
+    for (const b of L.bosses) drawBoss(b, L, t);
     for (const l of L.lasers) drawLaser(l, t);
+    // level text sits above blocks with a dark outline so gates/ceilings never cut it off
+    for (const tx of L.texts) text(tx.str, tx.x * TILE, tx.y * TILE, 18, AREAS[n].text, 'left', null, '#0a080c');
     if (L.chained) drawChain(L);
     for (const p of L.players) drawPlayer(p, L);
+    for (const f of fxs) drawFx(f.name, f.t, f.x, f.y);
     for (const p of particles) {
-      ctx.globalAlpha = clamp(1 - p.t / p.life, 0, 1); ctx.fillStyle = p.color;
-      ctx.fillRect(p.x * TILE, p.y * TILE, p.size * TILE, p.size * TILE);
+      ctx.globalAlpha = clamp(1 - p.t / p.life, 0, 1);
+      R(p.x * TILE, p.y * TILE, Math.max(PX, p.size * TILE), Math.max(PX, p.size * TILE), p.color);
     }
     ctx.globalAlpha = 1;
-    // darkness: everything outside a soft circle of light around the player is hidden
-    if (L.dark) {
-      const p = L.cur, cx = (p.x + p.w / 2) * TILE, cy = (p.y + p.h / 2) * TILE, r = L.dark * TILE;
-      const g = ctx.createRadialGradient(cx, cy, r * 0.55, cx, cy, r);
-      g.addColorStop(0, 'rgba(5,5,14,0)'); g.addColorStop(1, 'rgb(5,5,14)');
-      ctx.fillStyle = g; ctx.fillRect(-TILE, -TILE, VW + 2 * TILE, VH + 2 * TILE);
+    // reduce flashing: the lights-out flicker becomes a half-dim reveal instead of black/bright/black
+    if (L.dark) { L.lastDark = L.dark; L.lastDarkT = L.t; }
+    const darkR = L.dark || (save.calm && L.lastDark && L.t - L.lastDarkT < 0.4 ? L.lastDark : 0);
+    if (darkR) {
+      if (!L.dark) ctx.globalAlpha = 0.55;
+      const p = L.cur, cx = sn((p.x + p.w / 2) * TILE), cy = sn((p.y + p.h / 2) * TILE), rpx = Math.round((darkR * TILE) / PX), art = darkArt(rpx);
+      const x0 = cx - art.width, y0 = cy - art.height, x1 = x0 + art.width * PX, y1 = y0 + art.height * PX;
+      ctx.drawImage(art, x0, y0, art.width * PX, art.height * PX);
+      ctx.fillStyle = '#05050e';
+      ctx.fillRect(-VW, -VH, VW * 3, y0 + VH); ctx.fillRect(-VW, y1, VW * 3, VH * 2);
+      ctx.fillRect(-VW, y0, x0 + VW, y1 - y0); ctx.fillRect(x1, y0, VW * 2, y1 - y0);
+      ctx.globalAlpha = 1;
     }
+    for (const b of L.bosses) drawBossLit(b, L, t);
     for (const b of L.bubbles) drawBubble(b, L);
     ctx.restore();
 
+    if (L.cine) {   // an in-level cutscene: letterbox, captions, the skip button
+      L.cine.s.overlay(L.cine.t, cutUI);
+      R(SKIP.x, SKIP.y, SKIP.w, SKIP.h, '#2a2430'); R(SKIP.x, SKIP.y, SKIP.w, PX, '#6d6578');
+      text('SKIP >>', SKIP.x + SKIP.w / 2, SKIP.y + SKIP.h / 2, 14, L.cine.t > 0.5 ? C.text : C.dim);
+      return;
+    }
+
     // HUD
-    ctx.fillStyle = 'rgba(13,12,29,0.55)'; ctx.fillRect(0, 0, VW, 34);
-    text(`${String(L.idx + 1).padStart(2, '0')} / ${course(L.mode.id).length}  ${L.def.name.toUpperCase()}`, 14, 18, 15, C.text, 'left');
+    const two = L.mode.players > 1, barH = two ? 56 : 30;
+    ctx.fillStyle = 'rgba(10,8,12,0.85)'; ctx.fillRect(0, 0, VW, barH);
+    text(`${String(L.idx + 1).padStart(2, '0')}/${course(L.mode.id).length}  ${L.def.name.toUpperCase()}`, 10, 14, 15, C.text, 'left');
     const ld = save.levelDeaths[dkey(L.mode.id, L.idx)] || 0;
-    text(`deaths here ${ld}   total ${save.deaths}`, VW - 14, 18, 15, C.danger, 'right');
-    if (L.mode.players > 1) {
+    text(`deaths ${ld}  total ${save.deaths}`, VW - 10, 14, 15, C.danger, 'right');
+    if (two) {
       const sh = save.shame[L.mode.id];
-      text(`${L.mode.label || L.mode.name}   strikes ${'✕'.repeat(game.strikes)}${'·'.repeat(Math.max(0, STRIKES - game.strikes))}`, VW / 2, 14, 12, C.portal);
-      text(`shame: PINK ${sh[0]} · BLUE ${sh[1]}`, VW / 2, 28, 11, C.text, 'center', 'normal');
+      text(`strikes ${'×'.repeat(game.strikes)}${'·'.repeat(Math.max(0, STRIKES - game.strikes))}`, 10, 42, 12, C.portal, 'left');
+      text(`shame: RED ${sh[0]} · BLUE ${sh[1]}`, VW - 10, 42, 11, C.text, 'right');
+    }
+    const boss = L.bosses.find((b) => !b.dead);
+    if (boss) {   // name over a health bar; notches mark the phases, the last hit drains out in pale red
+      const bw = 400, bx = VW / 2 - bw / 2, by = barH + 26, seg = (bw - 8) / boss.max;
+      text(boss.name, VW / 2, barH + 12, 15, C.danger, 'center', null, '#0a080c');
+      R(bx, by, bw, 16, '#0c080c'); R(bx + 4, by + 4, bw - 8, 8, '#3a1418');
+      const drain = clamp(1 - (L.t - boss.hitT) / 0.6, 0, 1);
+      R(bx + 4, by + 4, sn(seg * (boss.hp + drain)), 8, '#f0a0a0');
+      R(bx + 4, by + 4, sn(seg * boss.hp), 8, C.danger); R(bx + 4, by + 4, sn(seg * boss.hp), 2, '#ff8a8a');
+      for (let i = boss.perPhase; i < boss.max; i += boss.perPhase) R(bx + 4 + sn(seg * i) - 2, by, 4, 16, '#0c080c');
+    }
+    // persistent red/green light indicator with 0.45s yellow pre-change warning
+    if (L.light) {
+      const warn = L.lightEnds && L.lightEnds - L.t < 0.45;
+      const col = warn ? C.spike : L.light === 'green' ? C.flag : C.danger, ly = barH + 22;
+      const w = text(warn ? 'CHANGE!' : `${L.light.toUpperCase()} · ${L.light === L.go ? 'MOVE' : 'FREEZE'}`, VW / 2 + 12, ly, 15, col);
+      // a shape as well as a colour: square = go, cross = freeze
+      const ix = sn(VW / 2 + 12 - w / 2 - 26);
+      if (warn || L.light !== L.go) { for (let k = 0; k < 6; k++) { R(ix + k * PX * 2, ly - 6 + k * PX * 2, 4, 4, col); R(ix + 10 * PX - k * PX * 2 - 4, ly - 6 + k * PX * 2, 4, 4, col); } }
+      else R(ix, ly - 8, 16, 16, col);
     }
 
     if (L.banner) {
       let k = Math.min(1, L.banner.t * 6);
       if (L.banner.life) k = Math.min(k, clamp((L.banner.life - L.banner.t) / 0.3, 0, 1));
-      ctx.fillStyle = `rgba(13,12,29,${0.6 * k})`; ctx.fillRect(0, VH / 2 - 60, VW, 120);
-      text(L.banner.text, VW / 2, VH / 2 - 10, 54 * (0.6 + 0.4 * k), L.banner.color || C.portal);
-      if (L.banner.sub) text(L.banner.sub, VW / 2, VH / 2 + 34, 16, C.text, 'center', 'normal');
+      ctx.fillStyle = `rgba(10,8,12,${0.7 * k})`; ctx.fillRect(0, VH / 2 - 60, VW, 120);
+      ctx.globalAlpha = k;
+      text(L.banner.text, VW / 2, VH / 2 - 12, 54, L.banner.color || C.portal, 'center', null, '#2a0a0a');
+      if (L.banner.sub) text(L.banner.sub, VW / 2, VH / 2 + 30, 16, C.text);
+      ctx.globalAlpha = 1;
     }
+    drawQte(L);
     if (game.message) {
       const m = game.message, a = clamp((1.6 - m.t) / 0.3, 0, 1);
-      ctx.globalAlpha = a; text(m.text, VW / 2, 80, 26, C.danger); ctx.globalAlpha = 1;
+      ctx.globalAlpha = a; text(m.text, VW / 2, barH + 60, 26, C.danger, 'center', null, '#0a080c'); ctx.globalAlpha = 1;
     }
-    text(`${L.mode.hint} · R restart · ESC levels · M mute`, VW / 2, VH - 12, 12, 'rgba(20,20,43,0.55)', 'center', 'normal');
+    ctx.fillStyle = 'rgba(10,8,12,0.8)'; ctx.fillRect(0, VH - 28, VW, 28);
+    const hint = consoleInput.count ? `stick move · ${pb('A')} jump · ${pb('Y')} restart · ${pb('START')} levels` : !touchEl.hidden && !two ? '◀ ▶ move · ▲ jump · R restart · ESC levels' : `${two ? 'P1 A D W · P2 ← → ↑' : '← → move · space jump'} · R restart · esc levels · M mute`;
+    text(hint, VW / 2, VH - 14, 12, 'rgba(232,220,192,0.7)');
     const tags = [admin.unlock && 'N skip', admin.god && 'GOD', admin.speed !== 1 && `${admin.speed}x`].filter(Boolean);
-    if (tags.length) text(`ADMIN: ${tags.join(' · ')}`, 14, VH - 12, 12, C.danger, 'left');
+    if (tags.length) text(`ADMIN: ${tags.join(' · ')}`, VW - 10, barH + 16, 12, C.danger, 'right');
   }
 
+  // ---------------------------------------------------------------- cutscenes (js/cutscenes.js; skipped without WebGL)
+  const CUT = window.Cutscenes && window.Cutscenes.ok ? window.Cutscenes : null;
+  const SKIP = { x: VW - 150, y: 6, w: 140, h: 30 };
+  function playCut(id, then) {
+    if (!CUT) return then();
+    const m = MODE[game.mode];
+    let s;
+    try { s = CUT.make(id, { players: m.players, chained: !!m.chained, skins: SKINS, areas: AREAS, deaths: save.deaths, sfx, calm: save.calm }); }
+    catch (e) { console.error(e); return then(); }
+    game.cut = { s, t: 0, then }; game.state = 'cutscene'; game.clearInput(); particles = []; fxs = [];
+  }
+  function endCut() {
+    const c = game.cut; if (!c) return;
+    game.cut = null; CUT.end(c.s); c.then();
+  }
+  // what a scene can draw over its 3D frame
+  const cutUI = {
+    bars() { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, 42); ctx.fillRect(0, VH - 56, VW, 56); },
+    caption(t, a, b, str) {
+      if (t < a || t > b) return;
+      ctx.globalAlpha = Math.min(1, (t - a) / 0.3, (b - t) / 0.3); text(str, VW / 2, VH - 28, 16, C.text); ctx.globalAlpha = 1;
+    },
+    label(str, k) { ctx.globalAlpha = clamp(k * 1.6, 0, 1); text(str, VW / 2, 84, 54, C.portal, 'center', null, '#2a0a0a'); ctx.globalAlpha = 1; },
+    shout(str) { text(str, VW / 2 + (save.calm ? 0 : sn((Math.random() - 0.5) * 8)), VH / 2 - 60, 80, C.danger, 'center', null, '#000'); },
+    fadeOut(t, a, b) { if (t > a) { ctx.fillStyle = `rgba(0,0,0,${clamp((t - a) / (b - a), 0, 1)})`; ctx.fillRect(0, 0, VW, VH); } },
+    card(t, title, sub, color) {
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, VH);
+      ctx.globalAlpha = clamp(t / 0.4, 0, 1);
+      text(title, VW / 2, VH / 2 - 20, 54, color || C.portal, 'center', null, '#2a0a0a');
+      text(sub, VW / 2, VH / 2 + 30, 16, C.text);
+      ctx.globalAlpha = 1;
+    },
+  };
+  function drawCut(c) {
+    if (!c) return;
+    let img;
+    try { img = CUT.render(c.s, c.t); } catch (e) { console.error(e); endCut(); return; }
+    ctx.drawImage(img, 0, 0, VW, VH);
+    c.s.overlay(c.t, cutUI);
+    // the skip button, top right, always there
+    R(SKIP.x, SKIP.y, SKIP.w, SKIP.h, '#2a2430'); R(SKIP.x, SKIP.y, SKIP.w, PX, '#6d6578');
+    text('SKIP >>', SKIP.x + SKIP.w / 2, SKIP.y + SKIP.h / 2, 14, c.t > 0.5 ? C.text : C.dim);
+  }
+
+  let titleScene = null;
   function drawTitle(t) {
+    if (CUT) {
+      try { titleScene = titleScene || CUT.make('title', {}); ctx.drawImage(CUT.render(titleScene, t), 0, 0, VW, VH); }
+      catch (e) { console.error(e); }
+      return drawTitleText(t);
+    }
     drawBg();
     // a little demo: the hero keeps getting got
     const cycle = t % 3.2, floorY = 10.5 * TILE;
@@ -1133,27 +1871,177 @@
     }
     ctx.fillStyle = C.bg1; if (gone) ctx.fillRect(18 * TILE, floorY, 2 * TILE, TILE);
 
-    text('MASTER BAITER', VW / 2, 150, 80, C.player);
-    text('a platformer that does not like you', VW / 2, 215, 18, C.text, 'center', 'normal');
-    const blink = Math.sin(t * 4) > -0.3;
-    if (blink) text('press SPACE / tap to play', VW / 2, VH * 0.74, 22, C.portal);
-    text(`deaths so far: ${save.deaths}`, VW / 2, VH * 0.82, 16, C.danger);
-    text(save.muted ? 'sound off (M)' : 'sound on (M)', VW / 2, VH - 20, 12, C.dim, 'center', 'normal');
-    text('` admin', VW - 14, VH - 20, 12, C.dim, 'right', 'normal');
+    drawTitleText(t);
+  }
+  function drawTitleText(t) {
+    text('MASTER BAITER', VW / 2, 62, 80, C.player, 'center', null, '#1a0408');
+    text('a platformer that does not like you', VW / 2, 112, 18, C.text, 'center', null, '#0a080c');
+    TITLE_BTNS.forEach((b, i) => {
+      const r = titleBtn(i), on = i === game.tSel;
+      panel(r.x, r.y, r.w, r.h, on);
+      text(b.label, r.x + r.w / 2, r.y + r.h / 2, 16, on ? C.portal : C.text);
+    });
+    const leaving = t - game.exitT < 3;   // browsers only let a page close tabs it opened itself
+    text(leaving ? 'the castle will not let you leave. close the tab.' : `${knightName()} · deaths so far: ${save.deaths}`, VW / 2, 458, 16, C.danger, 'center', null, '#0a080c');
+    text('` admin', VW - 14, VH - 20, 12, C.dim, 'right', null, '#0a080c');
   }
 
-  function drawAdmin() {
-    drawBg();
-    text('ADMIN PANEL', VW / 2, 90, 48, C.danger);
-    text('this session only · not saved', VW / 2, 132, 14, C.dim, 'center', 'normal');
+  // ---- menu pieces: a stone panel with a bevel and rivets, gold-framed when selected
+  function panel(x, y, w, h, on, dim) {
+    x = sn(x); y = sn(y); w = sn(w); h = sn(h);
+    const face = dim ? '#18141c' : '#2a2430', lite = dim ? '#241f2a' : '#4a4352';
+    R(x, y, w, h, '#0c080c');
+    R(x + PX, y + PX, w - 2 * PX, h - 2 * PX, face);
+    R(x + PX, y + PX, w - 2 * PX, PX, lite); R(x + PX, y + PX, PX, h - 2 * PX, lite);
+    R(x + PX, y + h - 2 * PX, w - 2 * PX, PX, '#110d14'); R(x + w - 2 * PX, y + PX, PX, h - 2 * PX, '#110d14');
+    if (on) { R(x - PX, y - PX, w + 2 * PX, 2 * PX, C.portal); R(x - PX, y + h - PX, w + 2 * PX, 2 * PX, C.portal); R(x - PX, y, 2 * PX, h, C.portal); R(x + w - PX, y, 2 * PX, h, C.portal); }
+    for (const [rx, ry] of [[x + 3 * PX, y + 3 * PX], [x + w - 4 * PX, y + 3 * PX], [x + 3 * PX, y + h - 4 * PX], [x + w - 4 * PX, y + h - 4 * PX]]) R(rx, ry, PX, PX, on ? '#ffe27a' : '#6b6b78');
+  }
+  // the dungeon wall, dimmed, with a torch either side
+  function menuBg(t, n = 0) {
+    drawBg(n);
+    ctx.fillStyle = 'rgba(5,4,8,0.45)'; ctx.fillRect(0, 0, VW, VH);
+    drawFx('torch', t, 1.3 * TILE, 8 * TILE); drawFx('torch', t + 0.7, VW - 1.3 * TILE, 8 * TILE);
+  }
+  function padlock(cx, cy, col) {
+    R(cx - 6, cy - 10, 12, 2, col); R(cx - 6, cy - 10, 2, 8, col); R(cx + 4, cy - 10, 2, 8, col);
+    R(cx - 10, cy - 2, 20, 14, col); R(cx - 2, cy + 2, 4, 6, '#0c080c');
+  }
+
+  function drawAdmin(t) {
+    menuBg(t || 0);
+    text('ADMIN PANEL', VW / 2, 90, 48, C.danger, 'center', null, '#1a0408');
+    text('this session only · not saved', VW / 2, 132, 14, C.dim);
+    panel(VW / 2 - 330, ADMIN_ROW.top - 34, 660, ADMIN_ITEMS.length * ADMIN_ROW.h + 22);
     ADMIN_ITEMS.forEach((it, i) => {
       const on = i === admin.sel;
-      text(on ? `> ${it.label()} <` : it.label(), VW / 2, ADMIN_ROW.top + i * ADMIN_ROW.h, 20, on ? C.portal : C.text, 'center', on ? undefined : 'normal');
+      text(on ? `> ${it.label()} <` : it.label(), VW / 2, ADMIN_ROW.top + i * ADMIN_ROW.h, 20, on ? C.portal : C.text);
     });
-    text('↑/↓ choose · ←/→ or ENTER change · ESC back', VW / 2, VH - 30, 14, C.dim, 'center', 'normal');
+    text('↑/↓ choose · ←/→ or ENTER change · ESC back', VW / 2, VH - 30, 14, C.dim, 'center', null, '#0a080c');
   }
 
-  const SEL = { cols: 5, w: 120, h: 86, gapX: 24, gapY: 14, viewTop: 116, viewBottom: 426 };
+  // ---- title buttons and the settings screen
+  const TITLE_BTNS = [
+    { label: 'PLAY', act() { game.state = 'mode'; } },
+    { label: 'SETTINGS', act() { game.oSel = 0; game.state = 'settings'; } },
+    { label: 'LEADERBOARD', act() { openKnights(); } },
+    { label: 'EXIT', act() { try { window.close(); } catch (e) { /* ignore */ } game.exitT = game.time; } },
+  ];
+  const titleBtn = (i) => ({ x: VW / 2 - 2 * 222 + i * 222 + 6, y: 384, w: 210, h: 46 });
+  const SETTINGS = [
+    { label: () => `SOUND: ${save.muted ? 'OFF' : 'ON'}`, key: 'M', act() { save.muted = !save.muted; persist(); } },
+    { label: () => `FLASHING: ${save.calm ? 'REDUCED' : 'ON'}`, key: 'F', act() { save.calm = !save.calm; persist(); } },
+    { label: () => 'BACK', key: 'ESC', act() { game.state = 'title'; } },
+  ];
+  const settingsRow = (i) => ({ x: VW / 2 - 200, y: 180 + i * 70, w: 400, h: 52 });
+  function drawSettings(t) {
+    menuBg(t);
+    text('SETTINGS', VW / 2, 80, 48, C.portal, 'center', null, '#2a0a0a');
+    text(`saved for ${knightName()}`, VW / 2, 122, 14, C.dim);
+    SETTINGS.forEach((it, i) => {
+      const r = settingsRow(i), on = i === game.oSel;
+      panel(r.x, r.y, r.w, r.h, on);
+      text(it.label(), r.x + 24, r.y + r.h / 2, 16, on ? C.portal : C.text, 'left');
+      text(it.key, r.x + r.w - 24, r.y + r.h / 2, 16, C.dim, 'right');
+    });
+    text(consoleInput.count ? `↑/↓ choose · ${pb('A')} change · ${pb('B')} back` : '↑/↓ choose · ENTER change · ESC back', VW / 2, VH - 30, 14, C.dim, 'center', null, '#0a080c');
+  }
+
+  // ---- knights: local profiles, each with its own save, ranked on a leaderboard
+  const BOARDS = [
+    { id: 'single', label: 'SINGLE' }, { id: 'multi', label: 'MULTI' }, { id: 'special', label: 'SPECIAL' },
+    { id: 'shame', label: 'SHAME' },
+  ];
+  const NAME_MAX = 12;
+  const KROW = { x: 150, top: 186, h: 30 };
+  const KBTN = { add: { x: 130, y: 446, w: 260, h: 38 }, ren: { x: 410, y: 446, w: 200, h: 38 }, del: { x: 630, y: 446, w: 200, h: 38 }, mode: { x: VW - 250, y: 12, w: 236, h: 36 } };
+  const hitR = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+  const boardTab = (i) => ({ x: VW / 2 - 2 * 164 + i * 164 + 4, y: 128, w: 156, h: 36 });
+  const cleanName = (s, fallback) => s.toUpperCase().replace(/[^A-Z0-9 ._'-]/g, '').trim().slice(0, NAME_MAX) || fallback;
+  // each knight with its save; sorted for the current board (furthest first, fewer deaths breaks ties; shame: most deaths)
+  function knightRows() {
+    const b = BOARDS[game.kTab].id;
+    const rows = knights.list.map((k) => ({ k, s: k.id === knights.cur ? save : loadSave(k.id) }));
+    if (b === 'shame') return rows.sort((p, q) => q.s.deaths - p.s.deaths);
+    return rows.sort((p, q) => (q.s.best[b] || 1) - (p.s.best[b] || 1) || p.s.deaths - q.s.deaths);
+  }
+  function nemesis(s) {
+    let top = null;
+    for (const k in s.causes) if (KILLER[k] && (!top || s.causes[k] > s.causes[top])) top = k;
+    return top ? KILLER[top] : '-';
+  }
+  function openKnights() {
+    game.kBack = game.state; game.kId = knights.cur; game.kConfirm = null; game.kNote = '';
+    game.kTab = Math.max(0, BOARDS.findIndex((b) => b.id === game.mode));
+    game.state = 'knights';
+  }
+  function newKnight() {
+    sfx.click();
+    if (knights.list.length >= MAX_KNIGHTS) { game.kNote = `the roster is full (${MAX_KNIGHTS}). delete one first.`; return; }
+    game.nameFor = null; game.name = `KNIGHT ${knights.next + 1}`; game.nameFresh = true; game.state = 'name';
+    if (!touchEl.hidden && !consoleInput.count) askName();   // no keyboard on a phone: use the system text box
+  }
+  // edit the selected knight's name in place (the cursor starts at the end, so backspace trims it)
+  function renameKnight() {
+    sfx.click(); game.kConfirm = null; game.kNote = '';
+    game.nameFor = game.kId; game.name = knights.list.find((k) => k.id === game.kId).name; game.nameFresh = false; game.state = 'name';
+    if (!touchEl.hidden && !consoleInput.count) askName();
+  }
+  function askName() {
+    const n = window.prompt(game.nameFor != null ? 'Rename your knight' : 'Name your knight', game.name);
+    if (n === null) { game.state = 'knights'; return; }
+    game.name = n; onKey('Enter');
+  }
+
+  function drawKnights(t) {
+    menuBg(t);
+    text('KNIGHTS', VW / 2, 64, 48, C.portal, 'center', null, '#2a0a0a');
+    text(BOARDS[game.kTab].id === 'shame' ? 'most deaths · and the trap that got them most' : 'furthest level reached · deaths break ties', VW / 2, 104, 14, C.dim);
+    BOARDS.forEach((b, i) => {
+      const r = boardTab(i), on = i === game.kTab;
+      panel(r.x, r.y, r.w, r.h, on, !on);
+      text(b.label, r.x + r.w / 2, r.y + r.h / 2, 16, on ? C.portal : C.dim);
+    });
+    const board = BOARDS[game.kTab].id, rows = knightRows();
+    panel(KROW.x - 10, KROW.top - 10, VW - 2 * KROW.x + 20, MAX_KNIGHTS * KROW.h + 20);
+    rows.forEach((row, i) => {
+      const y = KROW.top + i * KROW.h + KROW.h / 2, sel = row.k.id === game.kId, cur = row.k.id === knights.cur;
+      if (sel) R(KROW.x, y - KROW.h / 2 + 2, VW - 2 * KROW.x, KROW.h - 4, 'rgba(255,174,53,0.16)');
+      const col = sel ? C.portal : C.text;
+      text(`${i + 1}.`, KROW.x + 34, y, 16, C.dim, 'right');
+      text(row.k.name + (cur ? '  (you)' : ''), KROW.x + 50, y, 16, col, 'left');
+      if (board === 'shame') {
+        skullIcon(500, y - 5, C.danger);
+        text(String(row.s.deaths), 520, y, 16, C.danger, 'left');
+        text(nemesis(row.s), VW - KROW.x - 12, y, 16, C.dim, 'right');
+      } else {
+        const n = course(board).length, best = Math.min(row.s.best[board] || 1, n + 1);
+        text(best > n ? 'CLEARED' : `level ${best} / ${n}`, 500, y, 16, best > n ? C.flag : col, 'left');
+        skullIcon(VW - KROW.x - 96, y - 5, C.dim);
+        text(String(row.s.deaths), VW - KROW.x - 12, y, 16, C.dim, 'right');
+      }
+    });
+    const full = knights.list.length >= MAX_KNIGHTS, delOn = game.kConfirm === game.kId;
+    panel(KBTN.add.x, KBTN.add.y, KBTN.add.w, KBTN.add.h, false, full);
+    text('+ NEW KNIGHT (N)', KBTN.add.x + KBTN.add.w / 2, KBTN.add.y + KBTN.add.h / 2, 16, full ? C.dim : C.text);
+    panel(KBTN.ren.x, KBTN.ren.y, KBTN.ren.w, KBTN.ren.h);
+    text('RENAME (E)', KBTN.ren.x + KBTN.ren.w / 2, KBTN.ren.y + KBTN.ren.h / 2, 16, C.text);
+    panel(KBTN.del.x, KBTN.del.y, KBTN.del.w, KBTN.del.h, delOn, knights.list.length < 2);
+    text(delOn ? 'SURE? (X)' : 'DELETE (X)', KBTN.del.x + KBTN.del.w / 2, KBTN.del.y + KBTN.del.h / 2, 16, delOn ? C.danger : C.text);
+    if (game.kNote) text(game.kNote, VW / 2, 500, 14, C.danger);
+    text(consoleInput.count ? `←/→ board · ↑/↓ knight · ${pb('A')} play as · ${pb('Y')} rename · ${pb('B')} back` : '←/→ board · ↑/↓ knight · ENTER play as · ESC back', VW / 2, VH - 16, 12, C.dim, 'center', null, '#0a080c');
+  }
+
+  function drawName(t) {
+    menuBg(t);
+    text(game.nameFor != null ? 'RENAME KNIGHT' : 'NAME YOUR KNIGHT', VW / 2, 150, 36, C.portal, 'center', null, '#2a0a0a');
+    panel(VW / 2 - 220, 220, 440, 80, true);
+    const cursor = !game.nameFresh && Math.sin(t * 6) > 0 ? '_' : ' ';
+    text(game.name + cursor, VW / 2, 260, 32, game.nameFresh ? C.dim : C.text);
+    text(consoleInput.count ? `${pb('A')} ok · ${pb('B')} cancel` : 'type a name · ENTER ok · ESC cancel', VW / 2, 350, 16, C.dim);
+  }
+
+  const SEL = { cols: 5, w: 120, h: 86, gapX: 24, gapY: 14, viewTop: 116, viewBottom: 404 };
   function rowStep() { return SEL.h + SEL.gapY; }
   function maxSelectScroll() {
     const totalLevels = course(game.mode).length;
@@ -1198,9 +2086,9 @@
     if (instantly) game.scrollY = game.targetScrollY;
   }
   function drawSelect(t) {
-    drawBg();
-    text('PICK YOUR POISON', VW / 2, 45, 36, C.player);
-    text(`${MODE[game.mode].name} · ESC back · ↑/↓/Wheel to scroll`, VW / 2, 82, 13, C.dim, 'center', 'normal');
+    menuBg(t, areaOf(game.sel));
+    text('PICK YOUR POISON', VW / 2, 45, 36, C.player, 'center', null, '#1a0408');
+    text(`${MODE[game.mode].name} · ESC back · ↑/↓/Wheel to scroll`, VW / 2, 82, 13, C.dim, 'center', null, '#0a080c');
 
     // Smooth scroll interpolation
     game.scrollY = approach(game.scrollY, game.targetScrollY, 20);
@@ -1215,12 +2103,13 @@
       const r = selectRect(i, game.scrollY);
       if (r.y + r.h < SEL.viewTop - 5 || r.y > SEL.viewBottom + 5) continue;
       const open = i < game.unlocked(), on = i === game.sel;
-      ctx.fillStyle = on ? 'rgba(255,79,139,0.25)' : 'rgba(232,230,240,0.06)';
-      roundRect(r.x, r.y, r.w, r.h, 10); ctx.fill();
-      ctx.strokeStyle = on ? C.player : open ? C.blockEdge : 'rgba(232,230,240,0.15)'; ctx.lineWidth = on ? 3 : 1.5; ctx.stroke();
-      text(open ? String(i + 1) : '?', r.x + r.w / 2, r.y + 32, 30, open ? C.text : C.dim);
-      const d = save.levelDeaths[dkey(game.mode, i)] || 0;
-      text(open ? `☠ ${d}` : 'locked', r.x + r.w / 2, r.y + 65, 13, open ? C.danger : C.dim, 'center', 'normal');
+      panel(r.x, r.y, r.w, r.h, on, !open);
+      R(r.x + 4 * PX, r.y + 4 * PX, r.w - 8 * PX, PX, open ? AREAS[areaOf(i)].title : '#2a2430');   // which area it's in
+      if (open) {
+        text(String(i + 1), r.x + r.w / 2, r.y + 34, 30, on ? C.portal : C.text);
+        const d = save.levelDeaths[dkey(game.mode, i)] || 0;
+        const w = text(String(d), r.x + r.w / 2 + 10, r.y + 66, 13, C.danger); skullIcon(r.x + r.w / 2 + 10 - w / 2 - 20, r.y + 56, C.danger);
+      } else padlock(r.x + r.w / 2, r.y + r.h / 2, '#4a4352');
     }
     ctx.restore();
 
@@ -1230,25 +2119,24 @@
       const barTrackX = VW - 30;
       const barTrackY = SEL.viewTop;
       const barTrackH = SEL.viewBottom - SEL.viewTop;
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      roundRect(barTrackX, barTrackY, 5, barTrackH, 2.5);
-      ctx.fill();
+      R(barTrackX, barTrackY, 6, barTrackH, '#16121c');
 
       const totalH = (SEL.viewBottom - SEL.viewTop) + maxScroll;
       const viewRatio = (SEL.viewBottom - SEL.viewTop) / totalH;
       const thumbH = Math.max(32, barTrackH * viewRatio);
       const thumbY = barTrackY + (game.scrollY / maxScroll) * (barTrackH - thumbH);
-      ctx.fillStyle = C.portal;
-      roundRect(barTrackX, thumbY, 5, thumbH, 2.5);
-      ctx.fill();
+      R(barTrackX, thumbY, 6, thumbH, C.portal);
     }
 
     // Selected level description footer
     const s = course(game.mode)[game.sel];
-    if (s) text(s.name, VW / 2, VH - 50, 22, C.portal);
+    if (s) {
+      text(s.name, VW / 2, VH - 64, 22, C.portal, 'center', null, '#0a080c');
+      text(AREAS[areaOf(game.sel)].name, VW / 2, VH - 28, 13, AREAS[areaOf(game.sel)].text, 'center', null, '#0a080c');
+    }
   }
 
-  const MCARD = { w: 270, h: 260, gap: 30, top: 140 };
+  const MCARD = { w: 300, h: 260, gap: 10, top: 140 };
   function modeRect(i) {
     const x0 = (VW - (MODES.length * MCARD.w + (MODES.length - 1) * MCARD.gap)) / 2;
     return { x: x0 + i * (MCARD.w + MCARD.gap), y: MCARD.top, w: MCARD.w, h: MCARD.h };
@@ -1258,14 +2146,14 @@
     return -1;
   }
   function drawMode(t) {
-    drawBg();
-    text('CHOOSE YOUR SUFFERING', VW / 2, 80, 36, C.player);
+    menuBg(t);
+    text('CHOOSE YOUR SUFFERING', VW / 2, 80, 36, C.player, 'center', null, '#1a0408');
+    panel(KBTN.mode.x, KBTN.mode.y, KBTN.mode.w, KBTN.mode.h);
+    text(`${knightName()} · ${consoleInput.count ? pb('SELECT').toUpperCase() : 'P'}`, KBTN.mode.x + KBTN.mode.w / 2, KBTN.mode.y + KBTN.mode.h / 2, 16, C.portal);
     const fakeL = { g: 1, invert: false };
     MODES.forEach((m, i) => {
       const r = modeRect(i), on = i === game.modeSel, cx = r.x + r.w / 2;
-      ctx.fillStyle = on ? 'rgba(255,79,139,0.22)' : 'rgba(232,230,240,0.06)';
-      roundRect(r.x, r.y, r.w, r.h, 14); ctx.fill();
-      ctx.strokeStyle = on ? C.player : C.blockEdge; ctx.lineWidth = on ? 3 : 1.5; ctx.stroke();
+      panel(r.x, r.y, r.w, r.h, on);
       // little preview
       const bob = (k) => Math.abs(Math.sin(t * 3 + k)) * 0.5;
       ctx.save(); ctx.translate(cx, r.y + 105); ctx.scale(1.6, 1.6); ctx.translate(-cx, -(r.y + 105));
@@ -1289,26 +2177,30 @@
         }
         ctx.globalAlpha = 1;
       }
-      text(m.name, cx, r.y + 175, 22, on ? C.text : C.blockEdge);
-      text(m.sub, cx, r.y + 205, 14, C.dim, 'center', 'normal');
+      text(m.name, cx, r.y + 175, 22, on ? C.portal : C.text);
+      text(m.sub, cx, r.y + 205, 14, C.dim);
       const lvl = Math.min(save.progress[m.id] || 1, course(m.id).length);
       text(`level ${lvl} / ${course(m.id).length}`, cx, r.y + 235, 13, C.danger, 'center', 'normal');
     });
     const m = MODES[game.modeSel];
-    text(m.hint, VW / 2, MCARD.top + MCARD.h + 45, 15, C.portal, 'center', 'normal');
-    if (m.players > 1 && matchMedia('(pointer: coarse)').matches) text('2-player modes need a keyboard', VW / 2, MCARD.top + MCARD.h + 72, 13, C.danger, 'center', 'normal');
-    text('←/→ choose · ENTER play · L pick level · ESC back', VW / 2, VH - 30, 14, C.dim, 'center', 'normal');
+    text(consoleInput.count ? `Controller${consoleInput.count > 1 ? `s (${consoleInput.count})` : ''} connected · Stick/D-pad move · ${pb('A')} jump` : m.hint, VW / 2, MCARD.top + MCARD.h + 45, 15, C.portal, 'center', null, '#0a080c');
+    if (m.players > 1 && matchMedia('(pointer: coarse)').matches && consoleInput.count < 2) text('2-player modes need a keyboard or 2 controllers', VW / 2, MCARD.top + MCARD.h + 72, 13, C.danger, 'center', 'normal');
+    text(consoleInput.count ? `←/→ choose · ${pb('A')} play · ${pb('Y')} pick level · ${pb('B')} back` : '←/→ choose · ENTER play · L pick level · ESC back', VW / 2, VH - 30, 14, C.dim, 'center', null, '#0a080c');
   }
 
+  // the bottom of the castle: braziers, a stone tablet with your record
   function drawEnd(t) {
-    drawBg();
-    text('YOU WIN.', VW / 2, 170, 80, C.portal);
+    drawBg(3);
+    ctx.fillStyle = 'rgba(5,4,8,0.35)'; ctx.fillRect(0, 0, VW, VH);
+    drawFx('brazier', t, 2.4 * TILE, VH - 6); drawFx('brazier', t + 1.3, VW - 2.4 * TILE, VH - 6);
+    panel(VW / 2 - 290, 110, 580, 290, true);
+    text('YOU WIN.', VW / 2, 170, 80, C.portal, 'center', null, '#2a0a0a');
     const endSub = { single: 'for real this time.', multi: 'together. somehow.', special: 'and you are STILL chained together.' };
-    text(endSub[game.mode], VW / 2, 230, 18, C.text, 'center', 'normal');
-    text(`total deaths: ${save.deaths}`, VW / 2, 300, 30, C.danger);
+    text(endSub[game.mode], VW / 2, 230, 18, C.text);
+    text(`total deaths: ${save.deaths}`, VW / 2, 290, 30, C.danger);
     const rank = save.deaths < 25 ? 'suspiciously good' : save.deaths < 60 ? 'respectable suffering' : save.deaths < 120 ? 'certified rager' : 'controller is in the wall';
-    text(`rank: ${rank}`, VW / 2, 345, 18, C.text, 'center', 'normal');
-    if (Math.sin(t * 4) > -0.3) text('press SPACE', VW / 2, 430, 20, C.player);
+    text(`rank: ${rank}`, VW / 2, 345, 18, C.text);
+    if (Math.sin(t * 4) > -0.3) text('press SPACE', VW / 2, 450, 20, C.player, 'center', null, '#0a080c');
   }
 
   // ---------------------------------------------------------------- main loop
@@ -1316,19 +2208,27 @@
   function frame(now) {
     let dt = Math.min(0.05, (now - last) / 1000);
     last = now; game.time += dt;
+    pollPads();
     if (game.state === 'play') {
       acc += dt * admin.speed;
       while (acc >= STEP) { game.level.step(STEP); acc -= STEP; }
     }
     updateParticles(dt);
+    updateFx(dt);
     if (game.message) { game.message.t += dt; if (game.message.t > 1.6) game.message = null; }
+    if (game.state === 'cutscene' && game.cut) { game.cut.t += dt; if (game.cut.t >= game.cut.s.dur) endCut(); }
+    music.want(game.state === 'play' ? (game.level.bosses.some((b) => !b.dead) ? 'boss' + areaOf(game.idx) : 'area' + areaOf(game.idx)) : game.state === 'cutscene' && game.cut ? ({ intro: 'title', ending: 'ending' }[game.cut.s.id] || 'area' + game.cut.s.id.slice(4)) : game.state === 'end' ? 'win' : 'title');
 
     baseTransform();
     if (game.state === 'title') drawTitle(game.time);
     else if (game.state === 'mode') drawMode(game.time);
     else if (game.state === 'select') drawSelect(game.time);
-    else if (game.state === 'admin') drawAdmin();
+    else if (game.state === 'admin') drawAdmin(game.time);
+    else if (game.state === 'knights') drawKnights(game.time);
+    else if (game.state === 'settings') drawSettings(game.time);
+    else if (game.state === 'name') drawName(game.time);
     else if (game.state === 'play') drawLevel(game.level);
+    else if (game.state === 'cutscene') drawCut(game.cut);
     else drawEnd(game.time);
     requestAnimationFrame(frame);
   }
@@ -1336,7 +2236,16 @@
 
   // deterministic hooks for automated tests (no effect on normal play)
   window.__ragebait = {
-    game, save, keys: ctl[0], pressed: pressed[0], ctl, pressedAll: pressed,
+    game, save, knights, key: onKey, useKnight, addKnight, deleteKnight, playCut, keys: ctl[0], pressed: pressed[0], ctl, pressedAll: pressed, pollPads, consoleInput,
+    // fetch level files up front so load() is synchronous (tests)
+    preload(onlyMode, level1Based) {
+      const jobs = [];
+      for (const m of onlyMode ? [onlyMode] : MODES.map((x) => x.id)) {
+        if (level1Based) jobs.push(loadLevel(m, level1Based - 1));
+        else for (let i = 0; i < course(m).length; i++) jobs.push(loadLevel(m, i));
+      }
+      return Promise.all(jobs);
+    },
     load(i, mode = 'single') { game.setMode(mode); game.start(i); },
     step(n = 1) { for (let i = 0; i < n; i++) game.level.step(STEP); },
     STEP,
