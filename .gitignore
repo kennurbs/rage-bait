@@ -1,4 +1,28 @@
+# dependencies and build output (npm install / npm run build make them)
 node_modules/
 dist/
 target/
 src/sim/pkg/
+
+# AI agent instructions and settings: local to each developer, never pushed
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.claude/
+.cursor/
+.cursorrules
+
+# test and tool output
+test-results/
+playwright-report/
+*.log
+
+# editors, OS files, secrets
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+.env
+.env.*
