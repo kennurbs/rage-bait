@@ -173,6 +173,7 @@ export class ConsoleInput implements ConsoleInputApi {
         if (cur.right) this.pads[slot].right = true;
         if (cur.jump) this.pads[slot].jump = true;
         if (cur.jump && !prev.jump) ctx.pressed[slot].add('jump');
+        if (cur.down && !prev.down) ctx.pressed[slot].add('fire'); // the lazer (boss pickup)
         if ((cur.aux && !prev.aux) || (cur.sel && !prev.sel)) ctx.onKey('KeyR');
         else if (cur.pause && !prev.pause) ctx.onKey('Escape');
       } else {
@@ -183,6 +184,8 @@ export class ConsoleInput implements ConsoleInputApi {
         if (cur.ok && !prev.ok) ctx.onKey('Enter');
         else if (cur.back && !prev.back) ctx.onKey('Escape');
         else if (cur.aux && !prev.aux && ctx.state === 'mode') ctx.onKey('KeyL');
+        else if (cur.sel && !prev.sel && ctx.state === 'mode') ctx.onKey('KeyP'); // the knights screen
+        else if (cur.aux && !prev.aux && ctx.state === 'knights') ctx.onKey('KeyE'); // rename
       }
 
       prev.left = cur.left; prev.right = cur.right; prev.up = cur.up; prev.down = cur.down;
