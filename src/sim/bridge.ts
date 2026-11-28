@@ -601,7 +601,7 @@ export function stepPhysicsSim(
 
 // ---- drawing (render.rs): where the art is, then the world in four layers
 const FX_IDS = ['portal', 'portal-hot', 'torch', 'torch-blue', 'torch-green', 'bat']; // render.rs FX_*
-const SLOT_FX = 12, SLOT_SAW = 32;
+const SLOT_FX = 12, SLOT_SPIKE = 32, SLOT_SAW = 1024; // render.rs SLOT_*
 const sawsTold = new Set<number>();
 const tell = (slot: number, e: AtlasEntry): void => sim!.set_atlas(slot, e.layer, e.x, e.y, e.w, e.h);
 function tellSaw(rpx: number): void {
@@ -617,6 +617,7 @@ export function tellArt(): void {
     tell(SLOT_FX + id, art.fx[name]);
     sim!.set_fx(id, m.w, m.h, m.px, m.py, m.cols, m.n, m.fps, m.loop);
   });
+  art.spikes.forEach((e, i) => tell(SLOT_SPIKE + i, e));
   for (const r of art.saws.keys()) tellSaw(r);
 }
 

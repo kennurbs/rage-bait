@@ -1,7 +1,7 @@
 // Cached pixel art: the four areas' walls and block tiles, saw frames and the pixelfx sheets, painted once and packed
 // into the texture array (gfx.ts). Rust draws from the same entries (see artTable()).
 import { FX_DATA } from './fx-data';
-import { ATLAS, type AtlasEntry, type Gfx, LH, LW } from './gfx';
+import { ATLAS, type AtlasEntry, type Gfx, LH, LW, PX } from './gfx';
 import type { Area } from './types';
 
 // ---- small offscreen painter for cached art
@@ -210,6 +210,27 @@ function paintSaw(rpx: number, step: number): HTMLCanvasElement {
   });
 }
 
+// spikes: one sprite per width (art px), height (rows, as it pops out) and direction, the same pixels draw.ts's
+// row-by-row spike gives, so a spike is one quad. The base row is included; the sprite's top is the spike's top. Two
+// spare columns on the right: odd widths spill a pixel past their own width there, as the rows did.
+export const SPIKE_W = 32, SPIKE_H = 9;
+function paintSpike(wpx: number, hgt: number, up: boolean): HTMLCanvasElement {
+  const sn = (v: number): number => Math.round(v / PX) * PX;
+  return paint(wpx + 2, hgt, (c) => {
+    // R() in VW units relative to the spike's top-left, then into art pixels
+    const R = (x: number, y: number, w: number, h: number, col: string): void => {
+      const x0 = sn(x), y0 = sn(y), x1 = Math.max(x0 + PX, sn(x + w)), y1 = Math.max(y0 + PX, sn(y + h));
+      c.rect(x0 / PX, y0 / PX, (x1 - x0) / PX, (y1 - y0) / PX, col);
+    };
+    const x1 = wpx * PX, mid = sn(x1 / 2), half = x1 / 2 - PX, y0 = up ? hgt * PX : 0;
+    for (let j = 0; j < hgt; j++) {
+      const hw = sn((half * (j + 1)) / hgt), yy = up ? y0 - (hgt - j) * PX : y0 + (hgt - j - 1) * PX;
+      R(mid - hw, yy, hw, PX, '#f4ecd8'); R(mid, yy, PX, PX, '#d8ccb0'); R(mid + PX, yy, hw, PX, '#9a8c70');
+    }
+    R(PX, up ? y0 - PX : y0, x1 - 2 * PX, PX, '#5a5048');
+  });
+}
+
 // ---- the atlas: shelves in ATLAS x ATLAS layers
 const FX_USED = ['portal', 'portal-hot', 'poof', 'torch', 'torch-blue', 'torch-green', 'bat', 'brazier'];
 const SAW_MAX = 32; // radii up to this (art px) are painted up front; bigger ones on first use
@@ -219,6 +240,7 @@ export const art = {
   top: [] as AtlasEntry[],
   fx: {} as Record<string, AtlasEntry>,
   saws: new Map<number, AtlasEntry[]>(),
+  spikes: [] as AtlasEntry[], // [((wpx - 1) * SPIKE_H + hgt - 1) * 2 + (up ? 0 : 1)]
 };
 let gfx: Gfx | null = null;
 let shelf = { layer: 0, x: 0, y: 0, h: 0 };
@@ -252,6 +274,14 @@ export async function buildArt(g: Gfx): Promise<void> {
     jobs.push({ src: t.face, w: t.face.width, h: t.face.height, put: (e) => { art.face[n] = e; } });
     jobs.push({ src: t.top, w: t.top.width, h: t.top.height, put: (e) => { art.top[n] = e; } });
   });
+  for (let w = 1; w <= SPIKE_W; w++) {
+    for (let hgt = 1; hgt <= SPIKE_H; hgt++) {
+      for (const up of [true, false]) {
+        const c = paintSpike(w, hgt, up), i = ((w - 1) * SPIKE_H + hgt - 1) * 2 + (up ? 0 : 1);
+        jobs.push({ src: c, w: c.width, h: c.height, put: (e) => { art.spikes[i] = e; } });
+      }
+    }
+  }
   for (let r = 3; r <= SAW_MAX; r++) {
     const frames: AtlasEntry[] = [];
     art.saws.set(r, frames);

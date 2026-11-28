@@ -117,7 +117,6 @@ export class Gfx {
   private buf = new Float32Array(STRIDE * 6 * 8192);
   private n = 0;
   private vbo: WebGLBuffer;
-  private vboBytes = 0;
   private m = [1, 0, 0, 1, 0, 0]; // the transform, as ctx.setTransform(a, b, c, d, e, f)
   private stack: Array<{ m: number[]; alpha: number }> = [];
   private layers = 0;
@@ -219,14 +218,17 @@ export class Gfx {
     if (!this.n) return;
     const gl = this.gl;
     const data = this.buf.subarray(0, this.n * STRIDE);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    if (data.byteLength > this.vboBytes) {
-      this.vboBytes = this.buf.byteLength;
-      gl.bufferData(gl.ARRAY_BUFFER, this.vboBytes, gl.STREAM_DRAW);
-    }
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+    this.upload_(data);
     gl.drawArrays(gl.TRIANGLES, 0, this.n);
     this.n = 0;
+  }
+
+  // fresh storage for every batch (bufferData, not bufferSubData): overwriting the buffer the last draw used makes
+  // the driver wait for that draw, several times a frame
+  private upload_(data: Float32Array): void {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
   }
 
   // vertices built elsewhere (the Rust renderer), drawn in order with everything else, under the level's view
@@ -235,12 +237,7 @@ export class Gfx {
     this.flush();
     const gl = this.gl;
     gl.uniform4f(this.uView, mirror ? 1 : 0, flip ? 1 : 0, sx, sy);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    if (v.byteLength > this.vboBytes) {
-      this.vboBytes = Math.max(v.byteLength, this.buf.byteLength);
-      gl.bufferData(gl.ARRAY_BUFFER, this.vboBytes, gl.STREAM_DRAW);
-    }
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, v);
+    this.upload_(v);
     gl.drawArrays(gl.TRIANGLES, 0, v.length / STRIDE);
     gl.uniform4f(this.uView, 0, 0, 0, 0);
   }

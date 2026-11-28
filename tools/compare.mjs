@@ -4,12 +4,11 @@
 // Writes old-*.png, new-*.png and diff-*.png into out-dir and prints, per scene, the largest difference in any colour
 // channel (0-255; blending rounds, so 1-2 is a match) and how many pixels are off by more than 2%.
 import { execFileSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { serve } from './serve.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const [oldDir, outDir, ...only] = process.argv.slice(2);
@@ -95,21 +94,7 @@ async function setup(page, s) {
   }, s);
 }
 
-const serve = (dir) => new Promise((ok) => {
-  const srv = http.createServer(async (req, res) => {
-    const rel = decodeURIComponent((req.url || '/').split('?')[0]).replace(/^\/+/, '') || 'index.html';
-    const file = path.resolve(dir, rel);
-    if (!file.startsWith(dir)) return res.writeHead(403).end();
-    try {
-      const ext = path.extname(file);
-      const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.png': 'image/png', '.ttf': 'font/ttf' }[ext] || 'application/octet-stream';
-      res.writeHead(200, { 'Content-Type': type }).end(await readFile(file));
-    } catch { res.writeHead(404).end(); }
-  });
-  srv.listen(0, '127.0.0.1', () => ok({ srv, url: `http://127.0.0.1:${srv.address().port}/index.html` }));
-});
-
-const { srv, url } = await serve(path.join(root, 'dist'));
+const { url, close } = await serve(path.join(root, 'dist'));
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--allow-file-access-from-files'] });
 const open = async (which) => {
   const page = await b.newPage({ viewport: { width: 960, height: 540 } });
@@ -134,5 +119,5 @@ for (const s of SCENES) {
   console.log(`${s.name.padEnd(10)} max channel diff ${max.padStart(3)}   pixels off >2%: ${off}`);
 }
 await b.close();
-srv.close();
+close();
 process.exitCode = worst ? 1 : 0;

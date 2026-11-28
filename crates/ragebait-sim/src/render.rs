@@ -17,7 +17,10 @@ pub const SLOT_BG: usize = 0; // + area: the wall
 pub const SLOT_FACE: usize = 4; // + area: block face tile
 pub const SLOT_TOP: usize = 8; // + area: block top edge
 pub const SLOT_FX: usize = 12; // + fx id: a pixelfx sheet
-pub const SLOT_SAW: usize = 32; // + radius (art px) * 8 + step: a saw frame
+pub const SLOT_SPIKE: usize = 32; // + ((width - 1) * SPIKE_H + rows - 1) * 2 + (up ? 0 : 1): a spike sprite
+pub const SLOT_SAW: usize = 1024; // + radius (art px) * 8 + step: a saw frame
+const SPIKE_W: f64 = 32.0; // the widest (art px) and tallest spike sprites TS painted
+const SPIKE_H: f64 = 9.0;
 pub const FX_PORTAL: usize = 0;
 pub const FX_PORTAL_HOT: usize = 1;
 pub const FX_TORCH: usize = 2;
@@ -301,6 +304,14 @@ impl SimEngine {
             let fi = i as f64;
             let (x0, x1) = (sn(sx * T + fi * tw), sn(sx * T + (fi + 1.0) * tw));
             let (mid, half, y0) = (sn((x0 + x1) / 2.0), (x1 - x0) / 2.0 - PX, sn(sy * T));
+            // a sprite with the same pixels as the rows below, when TS painted one this size
+            let wpx = (x1 - x0) / PX;
+            if (1.0..=SPIKE_W).contains(&wpx) && hgt <= SPIKE_H {
+                let slot = SLOT_SPIKE + (((wpx - 1.0) * SPIKE_H + hgt - 1.0) * 2.0) as usize + if up { 0 } else { 1 };
+                let top = if up { y0 - hgt * PX } else { y0 };
+                self.image(slot, 0.0, 0.0, wpx + 2.0, hgt, x0, top, (wpx + 2.0) * PX, hgt * PX); // + the spill columns
+                continue;
+            }
             for j in 0..hgt as i64 {
                 let jf = j as f64;
                 let hw = sn((half * (jf + 1.0)) / hgt);
