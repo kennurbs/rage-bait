@@ -2057,7 +2057,12 @@ const run = ([onlyCourse, onlyLevel]) => {
         chk('boss', L.lives === 4, `level ${i + 1}: a hit while blinking cost a life`);
         L.player.hurtT = 0; L.lives = 1; L.kill(L.player, 'boss', b);
         chk('boss', L.over && L.kind === b.id && L.deaths === d0 + 1, `level ${i + 1}: the last life should end the run (over ${L.over}, kind ${L.kind})`);
-        R.game.restart(); L = R.game.level; b = L.bosses[0];
+        // GAME OVER: it waits for you (no new run by itself), then a jump press is RETRY
+        R.step(240);
+        chk('boss', R.game.level === L && !!L.gameOver, `level ${i + 1}: no GAME OVER screen after the last life`);
+        R.pressed.add('jump'); R.step(1);
+        chk('boss', R.game.level !== L, `level ${i + 1}: jump on GAME OVER did not retry`);
+        L = R.game.level; b = L.bosses[0];
         chk('boss', b.phase === 1 && b.hp === 6 && L.lives === 5, `level ${i + 1}: a new run should start at phase 1 with 5 lives (phase ${b.phase}, lives ${L.lives})`);
         chk('boss', L.pickups.length === 0 && L.blocks.some((k) => !k.solid) && L.blocks.some((k) => k.crumble), `level ${i + 1}: no fake or crumbling platform`);
       }

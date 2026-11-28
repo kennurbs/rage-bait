@@ -4,10 +4,10 @@ import { audioOn, bindAudioSave, music, sfx } from './audio';
 import { ConsoleInput } from './console';
 import { BOSSES } from './bosses'; // also registers the bosses' art and death lines
 import { SKINS, STEP, VH, VW } from './constants';
-import { clearFx, cutUI, drawLevel, initDraw, skipButton, spawnFx, updateFx } from './draw';
+import { clearFx, cutUI, drawLevel, initDraw, RETRY_BTN, skipButton, spawnFx, updateFx } from './draw';
 import { Gfx } from './gfx';
 import { GAME_MODE_MAP, GAME_MODES, LEVELS } from './helpers';
-import { Level, type LevelEnv } from './level';
+import { GAME_OVER_GRACE, Level, type LevelEnv } from './level';
 import {
   ADMIN_ITEMS, ADMIN_ROW, askName, BOARDS, boardTab, cleanName, drawAdmin, drawEnd, drawKnights, drawMode, drawName, drawSelect,
   drawSettings, drawTitle, hitR, initMenus, KBTN, knightRows, KROW, maxSelectScroll, modeHit, NAME_MAX, newKnight, openKnights,
@@ -329,8 +329,11 @@ async function startGame(): Promise<void> {
       if (game.level.cine.t > 0.5 && (go || code === 'Escape')) game.level.endCine();
     } else if (game.state === 'play' && game.level) {
       const L = game.level;
-      if (code === 'KeyR' && !L.won) { if (L.mode.players > 1) game.restart(); else L.kill(); }
-      if (code === 'KeyN' && admin.unlock && !L.won && !L.over) L.win();
+      if (L.gameOver) { if ((go || code === 'KeyR') && L.gameOver.t > GAME_OVER_GRACE) game.restart(); } // RETRY
+      else {
+        if (code === 'KeyR' && !L.won) { if (L.mode.players > 1) game.restart(); else L.kill(); }
+        if (code === 'KeyN' && admin.unlock && !L.won && !L.over) L.win();
+      }
       if (code === 'Escape') { game.state = 'select'; game.sel = game.idx; updateSelectScroll(true); }
     } else if (game.state === 'cutscene') {
       if (game.cut && game.cut.t > 0.5 && (go || code === 'Escape')) endCut(); // a short grace so a held jump doesn't skip it
@@ -376,6 +379,7 @@ async function startGame(): Promise<void> {
       if (i >= 0 && i < game.unlocked()) { game.sel = i; updateSelectScroll(); onKey('Enter'); }
       else if (y < 90) onKey('Escape');
     } else if (game.state === 'cutscene') { if (x > VW - 150 && y < 36) onKey('Enter'); }
+    else if (game.state === 'play' && game.level && game.level.gameOver) { if (hitR(RETRY_BTN, x, y)) onKey('Enter'); }
     else if (game.state === 'play' && game.level && game.level.cine) onKey('Enter');
     else if (game.state === 'end') onKey('Enter');
   });

@@ -11,6 +11,7 @@
 //   cut=intro|area1|area2|area3|ending&t=SECONDS[&mode=...]   a cutscene frame
 //   win=N[&mode=...]   finish level N and log where the game goes next (FLOW ...)
 //   seen=1 skip the boss intros   defeat=1[&t=SECONDS] a boss's defeat cutscene   qte=strike|mash a quick-time prompt
+//   lose=1 lose a boss run's last life (the GAME OVER screen)
 //   state=knights&knights=1[&tab=0-3]   the leaderboard with demo knights (in memory only)
 //   touch=1 show the touch buttons   calm=1 reduce flashing
 import { writeFileSync } from 'node:fs';
@@ -69,6 +70,7 @@ await page.evaluate(async (q) => {
   if (q.laser) R.game.level.player.laser = { a: -2.2, dir: 1 };
   if (q.tell) for (let n = 0; n < 6000 && R.game.level.bosses[0] && !(R.game.level.marks.length && R.game.level.marks[0].t > 0.15); n++) R.step(1);
   if (q.die) R.game.level.kill();
+  if (q.lose) { const L = R.game.level, p = L.player; p.hurtT = 0; L.lives = 1; L.kill(p, 'boss', L.bosses[0]); }
   const L = R.game.level, boss = L.bosses[0];
   if (q.defeat && boss) { while (!boss.dead && !L.cine) { boss.inv = 0; boss.hidden = false; L.hitBoss(boss); } L.freezeT = 0; R.step(+(q.t || 0) * 120); }
   if (q.qte === 'strike') L.startQte({ keys: ['left', 'jump', 'right', 'right'], time: 1.6, label: 'STRIKE!' });

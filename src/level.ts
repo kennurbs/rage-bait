@@ -69,6 +69,7 @@ export interface LevelEnv {
   spawnFx: (name: string, x: number, y: number) => void;
 }
 
+export const GAME_OVER_GRACE = 0.4; // seconds the GAME OVER screen ignores retry presses
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)];
 export const overlap = (a: Rect, b: Rect): boolean =>
@@ -108,6 +109,8 @@ export class Level {
   marks: Obj[] = []; // attack warnings
   pickups: Obj[] = [];
   cine: Obj | null = null;
+  // a boss run lost on its last life: the GAME OVER screen, up until you retry (game.restart)
+  gameOver: { t: number; line: string } | null = null;
   qte: Obj | null = null;
   qteFx: Obj | null = null;
   beam: Obj | null = null;
@@ -581,6 +584,13 @@ export class Level {
       else pressed[0].delete('jump');
       return;
     }
+    if (this.gameOver) {
+      // RETRY: jump (keys, touch, a pad's A). A grace first, so a jump mashed during the death doesn't skip it
+      const g = this.gameOver;
+      g.t += dt;
+      if (g.t > GAME_OVER_GRACE && pressed[0].has('jump')) return this.env.game.restart();
+      pressed[0].delete('jump');
+    }
     if (this.freezeT > 0) { this.freezeT -= dt; return; }
     if (this.qteFx) { this.qteFx.t += dt; if (this.qteFx.t > 0.7) this.qteFx = null; }
     if (this.qte) { this.updateQte(dt); if (this.qte) dt *= this.qte.slow; }
@@ -707,11 +717,13 @@ export class Level {
     const { save, admin, game } = this.env;
     if (this.over || !p || this.cine) return;
     if (admin.god && cause !== 'fell' && cause !== 'restart') return;
+    let runLost = false;
     if (this.lives > 0 && cause !== 'restart') { // a boss fight: a hit costs a life (or the sword), the last one ends the run
       if (p.hurtT > 0 && cause !== 'fell') return;
       if (p.parry && cause !== 'fell') return this.parried(p, src);
       if (this.lives > 1) return this.hurt(p, cause, src);
       this.lives = 0;
+      runLost = true;
     }
     this.over = true;
     this.victim = p;
@@ -742,7 +754,9 @@ export class Level {
       : pick(DEATH[kind]).replace(/\{o\}/g, o);
     if (this.mode.players === 1) {
       game.message = { text: line, t: 0 };
-      this.wait(0.75, () => game.restart());
+      // the last life of a boss run: GAME OVER once the poof has played, until you retry; anything else restarts
+      if (runLost) this.wait(0.8, () => { this.gameOver = { t: 0, line }; game.message = null; });
+      else this.wait(0.75, () => game.restart());
       return;
     }
     // 2-player modes: name the victim, shame stats, strikes

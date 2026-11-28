@@ -311,6 +311,23 @@ export function skipButton(t: number): void {
   text('SKIP >>', SKIP.x + SKIP.w / 2, SKIP.y + SKIP.h / 2, 14, t > 0.5 ? C.text : C.dim);
 }
 
+// ---- GAME OVER: a boss run lost on its last life. The world dims behind it; RETRY starts a new run
+export const RETRY_BTN = { x: VW / 2 - 110, y: 330, w: 220, h: 52 };
+function drawGameOver(L: Level): void {
+  const g = L.gameOver!, k = clamp(g.t / 0.35, 0, 1), b = L.bosses.find((q) => !q.dead) || L.bosses[0];
+  G.fill(0, 0, VW, VH, `rgba(10,8,12,${0.75 * k})`);
+  G.alpha = k;
+  text('GAME OVER', VW / 2, 150, 80, C.danger, 'center', null, '#1a0408');
+  if (b) text(`${b.name} wins · you reached phase ${b.phase} of ${b.phases}`, VW / 2, 222, 16, C.text, 'center', null, '#0a080c');
+  text(g.line, VW / 2, 258, 16, C.dim, 'center', null, '#0a080c');
+  const r = RETRY_BTN, ready = g.t > 0.4;
+  panel(r.x, r.y, r.w, r.h, ready);
+  text('RETRY', r.x + r.w / 2, r.y + r.h / 2, 32, ready ? C.portal : C.dim);
+  const hint = ui.padCount() ? 'A retry · start levels' : ui.touchShown() ? 'tap RETRY · ESC levels' : 'SPACE / ENTER retry · ESC levels';
+  text(hint, VW / 2, r.y + r.h + 32, 13, C.dim, 'center', null, '#0a080c');
+  G.alpha = 1;
+}
+
 // ---- the level
 export function drawLevel(L: Level): void {
   const { save, admin, game } = ui;
@@ -402,6 +419,7 @@ export function drawLevel(L: Level): void {
     G.alpha = 1;
   }
   drawQte(L);
+  if (L.gameOver) drawGameOver(L);
   if (game.message) {
     const m = game.message, a = clamp((1.6 - m.t) / 0.3, 0, 1);
     G.alpha = a; text(m.text, VW / 2, L.qte ? VH - 60 : barH + 60, 26, C.danger, 'center', null, '#0a080c'); G.alpha = 1;
