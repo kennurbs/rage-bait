@@ -365,8 +365,16 @@ export class Gfx {
     const w = this.measure(str, s);
     const lx = sn(align === 'center' ? x - w / 2 : align === 'right' ? x - w : x), by = sn(y + s / 4);
     if (this.alpha <= 0 || !str) return w;
-    const e = this.textRun(str, s, color, outline || null);
-    this.quad(lx - e.x0 * PX, by - e.base * PX, lx - e.x0 * PX + e.w * PX, by - e.base * PX + e.h * PX, e.x, e.y, e.x + e.w, e.y + e.h, [1, 1, 1, 1], this.alpha, 1);
+    const run = (col: string, ol: string | null, dx: number, dy: number): void => {
+      const e = this.textRun(str, s, col, ol), x = lx + dx - e.x0 * PX, y = by + dy - e.base * PX;
+      this.quad(x, y, x + e.w * PX, y + e.h * PX, e.x, e.y, e.x + e.w, e.y + e.h, [1, 1, 1, 1], this.alpha, 1);
+    };
+    // fading outlined text: canvas blends each outline copy and then the fill on their own, so the outline shows
+    // through; opaque, one cached run with both is the same picture
+    if (outline && this.alpha < 1) {
+      for (const [dx, dy] of [[-PX, 0], [PX, 0], [0, -PX], [0, PX]]) run(outline, null, dx, dy);
+      run(color, null, 0, 0);
+    } else run(color, outline || null, 0, 0);
     return w;
   }
   // forget cached text (after the font loads)

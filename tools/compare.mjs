@@ -18,6 +18,10 @@ mkdirSync(outDir, { recursive: true });
 
 // a scene: a menu (state) or a level (level, mode, keys held, steps), drawn at game time t
 const SCENES = [
+  { name: 'title', state: 'title', t: 2.5 },
+  { name: 'cut-intro', cut: 'intro', t: 6 },
+  { name: 'cut-area2', cut: 'area2', t: 5 },
+  { name: 'cut-ending', cut: 'ending', t: 4 },
   { name: 'mode', state: 'mode', t: 1.3 },
   { name: 'select', state: 'select', t: 0.7 },
   { name: 'settings', state: 'settings', t: 0.4 },
@@ -35,6 +39,12 @@ const SCENES = [
   { name: 'M09', level: 9, mode: 'multi', steps: 30 },
   { name: 'S12', level: 12, mode: 'special', steps: 60, right: 1 },
   { name: 'S23', level: 23, mode: 'special', steps: 30 },
+  { name: 'B10-intro', level: 10, steps: 240 },
+  { name: 'B10', level: 10, seen: 1, steps: 200 },
+  { name: 'B20-p3', level: 20, seen: 1, phase: 3, steps: 300 },
+  { name: 'B30', level: 30, seen: 1, steps: 250 },
+  { name: 'B40-p2', level: 40, seen: 1, phase: 2, steps: 300 },
+  { name: 'B40-p3', level: 40, seen: 1, phase: 3, steps: 400 },
 ].filter((s) => !only.length || only.includes(s.name));
 
 // before any page script: freeze the loop and seed Math.random
@@ -54,11 +64,17 @@ async function setup(page, s) {
       R.draw = () => window.__cb(1000);
     }
     window.__reseed();
+    R.save.seen = s.seen ? { warden: 1, undertaker: 1, gnasher: 1, mimicBoss: 1 } : {};
     if (s.state) {
       R.game.setMode(s.mode || 'single');
       R.game.state = s.state;
+    } else if (s.cut) {
+      R.game.setMode(s.mode || 'single');
+      R.playCut(s.cut, () => { R.game.state = 'title'; });
+      if (R.game.cut) R.game.cut.t = s.t;
     } else {
       await R.load(s.level - 1, s.mode || 'single');
+      if (s.phase) { R.game.ckpt = { k: String(s.level - 1), phase: s.phase }; R.game.restart(); }
       R.ctl[0].right = !!s.right;
       R.step(s.steps || 0);
       R.ctl[0].right = false;
@@ -89,8 +105,6 @@ const open = async (which) => {
   const page = await b.newPage({ viewport: { width: 960, height: 540 } });
   page.on('pageerror', (e) => console.log(`  ${which} page error: ${e.message}`));
   await page.addInitScript(INIT);
-  // no three.js in the old build: its cutscenes and 3D title stay off, as in this build (for now)
-  if (which === 'old') await page.route('**/three.min.js', (r) => r.abort());
   await page.goto(which === 'old' ? `file://${path.resolve(oldDir)}/index.html` : url);
   await page.waitForFunction(() => window.__ragebait && window.__cb, null, { polling: 100 });
   return page;

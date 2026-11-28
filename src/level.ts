@@ -644,7 +644,7 @@ export class Level {
       if (p.ground) { p.lastGround = p.ground; p.groundT = this.t; p.airJump = true; }
     }
     for (const p of this.active()) {
-      this.contacts(p);
+      this.checkContacts(p);
       if (!live() || this.qte) break;
     }
   }
@@ -668,7 +668,7 @@ export class Level {
   }
 
   // what the boss fights add to the Rust contacts: pickups, the bosses and their attacks, and safe ground
-  private contacts(p: Player): void {
+  checkContacts(p: Player): void {
     for (const k of this.pickups) if (!k.gone && overlap(p, k as Rect)) { this.take(p, k); if (this.over) return; }
     // blinking after a hit you pass through the boss and its attacks, but you can still strike it while it's
     // stunned, and still stomp what's meant to be stomped

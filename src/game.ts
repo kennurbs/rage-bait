@@ -1,9 +1,10 @@
 // Boot, input, the game controller and the main loop.
-import { areaOf, buildArt } from './art';
+import { AREAS, areaOf, buildArt } from './art';
 import { audioOn, bindAudioSave, music, sfx } from './audio';
 import { ConsoleInput } from './console';
-import { STEP, VH, VW } from './constants';
-import { clearFx, drawLevel, initDraw, skipButton, spawnFx, updateFx } from './draw';
+import { BOSSES } from './bosses'; // also registers the bosses' art and death lines
+import { SKINS, STEP, VH, VW } from './constants';
+import { clearFx, cutUI, drawLevel, initDraw, skipButton, spawnFx, updateFx } from './draw';
 import { Gfx } from './gfx';
 import { GAME_MODE_MAP, GAME_MODES, LEVELS } from './helpers';
 import { Level, type LevelEnv } from './level';
@@ -28,6 +29,8 @@ async function startGame(): Promise<void> {
   // the pixel font must be in before any text is cached
   try { await Promise.race([document.fonts.load('16px BoldPixels'), new Promise((r) => setTimeout(r, 3000))]); } catch { /* fall back */ }
   await buildArt(G);
+  // the 3D cutscenes are their own chunk (three.js); null without WebGL, and then every cutscene is skipped
+  const CUT = await import('./cutscenes').then((m) => m.Cutscenes, (e) => { console.error(e); return null; });
 
   const course = (mode: ModeId): LevelDef[] => LEVELS[mode];
   const knights = loadKnights();
@@ -142,16 +145,19 @@ async function startGame(): Promise<void> {
   resize();
 
   // ---------------------------------------------------------------- cutscenes (cutscenes.ts; skipped without WebGL)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const CUT: any = null;
   function playCut(id: string, then: () => void): void {
     if (!CUT) return then();
+    const m = GAME_MODE_MAP[game.mode];
+    let s;
+    try { s = CUT.make(id, { players: m.players, chained: !!m.chained, skins: SKINS, areas: AREAS, deaths: save.deaths, sfx, calm: save.calm }); }
+    catch (e) { console.error(e); return then(); }
+    game.cut = { s, t: 0, then }; game.state = 'cutscene'; game.clearInput(); clearParticles(); clearFx();
   }
   function endCut(): void {
     const c = game.cut;
     if (!c) return;
     game.cut = null;
-    CUT.end(c.s);
+    CUT!.end(c.s);
     c.then();
   }
 
@@ -230,9 +236,15 @@ async function startGame(): Promise<void> {
   const padCount = (): number => consoleInput.count;
   const touchShown = (): boolean => !touchEl.hidden;
   initDraw({ G, save, admin, game, padCount, touchShown });
+  let titleScene: unknown = null;
+  function titleFrame(t: number): HTMLCanvasElement | null {
+    if (!CUT) return null;
+    try { titleScene = titleScene || CUT.make('title', {}); return CUT.render(titleScene, t); }
+    catch (e) { console.error(e); return null; }
+  }
   initMenus({
     G, game, save, admin, knights, padCount, touchShown, knightName, persist, loadSave, useKnight, deleteKnight, onKey, sfx,
-    titleFrame: () => null,
+    titleFrame,
   });
 
   function onKey(code: string): void {
@@ -376,9 +388,9 @@ async function startGame(): Promise<void> {
   // ---------------------------------------------------------------- main loop
   function drawCut(c: NonNullable<Game['cut']>): void {
     let img: HTMLCanvasElement;
-    try { img = CUT.render(c.s, c.t); } catch (e) { console.error(e); endCut(); return; }
+    try { img = CUT!.render(c.s, c.t); } catch (e) { console.error(e); endCut(); return; }
     G.frame(img);
-    c.s.overlay(c.t, null);
+    c.s.overlay(c.t, cutUI);
     skipButton(c.t); // the skip button, top right, always there
   }
   let last = performance.now(), acc = 0;
@@ -424,7 +436,7 @@ async function startGame(): Promise<void> {
   window.__ragebait = {
     game, save, knights, key: onKey, useKnight, addKnight, deleteKnight, playCut,
     keys: ctl[0], pressed: pressed[0], ctl, pressedAll: pressed, pollPads, consoleInput,
-    levels: LEVELS, modes: GAME_MODES, sim: 'wasm', renderer: 'webgl2', gfx: G,
+    levels: LEVELS, modes: GAME_MODES, bosses: BOSSES, sim: 'wasm', renderer: 'webgl2', gfx: G,
     // draw one frame now (the tests read its pixels)
     draw: render,
     async preload(onlyMode?: ModeId | null, level1Based?: number | null) {
