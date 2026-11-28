@@ -35,6 +35,16 @@ R restarts, Esc opens level select, M mutes. On the mode screen, L picks a level
 ` (backtick) on the title or mode screen opens the **admin panel**: play any level, unlock all, god mode, slow motion (1x / 0.5x / 0.25x), and reset save data. Its settings last for the session only; levels played with unlock-all on don't save progress, and N skips the current level.
 On touch devices, on-screen buttons appear for single player. Progress and death counts are saved in `localStorage`.
 
+### Controllers
+
+Standard gamepads work out of the box (`js/console.js`):
+
+- **Move**: left stick or D-pad
+- **Jump / confirm**: A / X / D-pad up (Start also confirms in menus)
+- **Restart**: Y / Select. Start opens level select during play; B goes back in menus. On the mode screen Y picks a level and Select opens the knights screen; on the knights screen Y renames.
+- **2-player**: controller 1 is player 1, controller 2 is player 2 (single player takes any controller)
+- **Prompts and rumble**: Xbox, PlayStation (DualShock / DualSense) and Nintendo (Switch / Joy-Con / Pro Controller) controllers are detected, menus and the HUD name that controller's buttons, and deaths, wins and chain snags rumble where supported.
+
 ## Courses
 
 Each mode has its own 10-level course and keeps its own progress.
@@ -105,29 +115,30 @@ Every tenth single-player level is a boss, and they are meant to be extremely ha
 ## Project layout
 
 - `index.html`, `style.css`: page shell and touch controls
-- `js/game.js`: engine (physics, collision, traps, rendering, audio, menus)
-- `js/levels.js`: level scripts; the header comment documents the level API
-- `tests/solve.js`: Playwright bot that proves all 30 levels are beatable (`node tests/solve.js multi 3` runs one level)
+- `js/game.js`: engine (physics, collision, traps, rendering, audio, menus, level loading)
+- `js/helpers.js`: the level registry (`registerMode`, `defineLevel`) and shared level helpers (`lightsOut`, `trap`, `ferry`, `retract`, `redGreen`); its header comment documents the level API
+- `js/console.js`: gamepad input (controller detection, button names, rumble)
+- `js/singles/`, `js/multi/`, `js/multi/chained/`: one course per mode. `course.js` lists its 40 levels in order; `levels/NN-name.js` is one level each
+- `js/bosses.js`: the four boss fights (single-player levels 10, 20, 30, 40); `js/cutscenes.js`: the story cutscenes
+- `tests/solve.js`: a bot that plays all 120 levels and the bosses to prove they're beatable (`node tests/solve.js multi 3` runs one level)
 
 ## Making levels
 
 Levels are small scripts on a 32 x 18 tile grid. Traps are just triggers:
 
 ```js
-{
-  name: 'Example',
-  build(L) {
-    L.spawn(2, 15);
-    L.block(0, 15, 32, 3);                           // floor
-    const s = L.spike(14, 15, 2, 'up', { hidden: true });
-    L.on(() => L.px > 12, () => s.pop());            // spikes pop when you get close
-    const d = L.door(28, 15);
-    L.on(() => L.near(d, 3), () => L.moveDoor(d, 3, 15, 40)); // portal flees
-  },
-}
+// js/singles/levels/05-example.js
+defineLevel('single', 5, (L) => {
+  L.spawn(2, 15);
+  L.block(0, 15, 32, 3);                           // floor
+  const s = L.spike(14, 15, 2, 'up', { hidden: true });
+  L.on(() => L.px > 12, () => s.pop());            // spikes pop when you get close
+  const d = L.door(28, 15);
+  L.on(() => L.near(d, 3), () => L.moveDoor(d, 3, 15, 40)); // portal flees
+});
 ```
 
-Levels live in `js/levels.js` as three arrays (`SINGLE`, `MULTI`, `SPECIAL`). After editing a level, update its bot policy in `tests/solve.js` and run `node tests/solve.js`.
+Each level is its own file, named `NN-name.js` in its mode's `levels/` folder, and calls `defineLevel(mode, number, build)`. The mode's `course.js` lists every file with the level's name, in play order; the game shows the names from there and loads a level's file only when it's first played (and the next one in the background), so to add or reorder a level, edit `course.js` too. After editing a level, update its bot policy in `tests/solve.js` and run `node tests/solve.js`.
 
 ## Art and effects
 

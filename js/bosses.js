@@ -1,5 +1,5 @@
 /*
- * The four area bosses: single-player levels 10, 20, 30 and 40 (js/levels.js just calls BOSSES.<id>.build).
+ * The four area bosses: single-player levels 10, 20, 30 and 40 (their level files, e.g. js/singles/levels/10-the-warden.js, just call BOSSES.<id>.build).
  *
  * Each boss is { build(L), draw(b, L, t, D), lit?(b, L, t, D) }. build makes the arena, the boss, its moves and
  * its intro and defeat cutscenes; draw paints it with D, the drawing kit from game.js (r = art pixels from the

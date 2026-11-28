@@ -305,9 +305,9 @@
   const pressed = [new Set(), new Set()];
   const down = new Set();
   const touch = { left: false, right: false, jump: false };
-  const pad = [{ left: false, right: false, jump: false }, { left: false, right: false, jump: false }];
-  const padPrev = [{}, {}];
-  let padCount = 0, hadPad = false;
+  // controllers (js/console.js): Xbox / PlayStation / Nintendo detection, hints, rumble
+  const consoleInput = new window.ConsoleInput();
+  const pb = (btn) => consoleInput.label(btn);   // a button's name on the connected controller
   const KEYMAP = {
     ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
     ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyZ: 'jump', KeyK: 'jump',
@@ -319,60 +319,12 @@
     for (const c of ctl) c.left = c.right = c.jump = false;
     for (const code of down) { const k = KEYMAP[code]; if (k) ctl[owner(code)][k] = true; }
     for (const k in touch) if (touch[k]) ctl[0][k] = true;
-    for (let i = 0; i < 2; i++) for (const k in pad[i]) if (pad[i][k]) ctl[i][k] = true;
+    for (let i = 0; i < 2; i++) for (const k in consoleInput.pads[i]) if (consoleInput.pads[i][k]) ctl[i][k] = true;
   }
+  // menus only: extra shortcuts on top of the stick/D-pad, A/Start = Enter, B = Escape, Y on the mode screen = L
+  const PAD_MENU_KEYS = { mode: { sel: 'KeyP' }, knights: { aux: 'KeyE' } };
   function pollPads() {
-    const raw = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null;
-    const gps = raw ? Array.from(raw).filter(Boolean) : [];
-    padCount = gps.length;
-    if (!padCount) {
-      if (!hadPad) return;
-      hadPad = false;
-      for (let i = 0; i < 2; i++) { pad[i].left = pad[i].right = pad[i].jump = false; padPrev[i] = {}; }
-      syncCtl();
-      return;
-    }
-    hadPad = true;
-    const multi = MODE[game.mode].players > 1;
-    for (let i = 0; i < 2; i++) pad[i].left = pad[i].right = pad[i].jump = false;
-    gps.slice(0, 2).forEach((gp, idx) => {
-      const slot = multi ? idx : 0, b = gp.buttons || [], ax = gp.axes || [];
-      const btn = (n) => !!(b[n] && (b[n].pressed || b[n].value > 0.5));
-      const cur = {
-        left: btn(14) || (ax[0] || 0) < -0.35,
-        right: btn(15) || (ax[0] || 0) > 0.35,
-        up: btn(12) || (ax[1] || 0) < -0.5,
-        down: btn(13) || (ax[1] || 0) > 0.5,
-        jump: btn(0) || btn(2) || btn(12),
-        ok: btn(0) || btn(9),
-        back: btn(1),
-        aux: btn(3),
-        pause: btn(9),
-        sel: btn(8),
-      };
-      const prev = padPrev[idx], edge = (k) => cur[k] && !prev[k];
-      if (Object.keys(cur).some(edge)) audioOn();
-      if (game.state === 'play') {
-        if (cur.left) pad[slot].left = true;
-        if (cur.right) pad[slot].right = true;
-        if (cur.jump) pad[slot].jump = true;
-        if (edge('jump')) pressed[slot].add('jump');
-        if (edge('aux') || edge('sel')) onKey('KeyR');
-        else if (edge('pause')) onKey('Escape');
-      } else {
-        if (edge('left')) onKey('ArrowLeft');
-        if (edge('right')) onKey('ArrowRight');
-        if (edge('up')) onKey('ArrowUp');
-        if (edge('down')) onKey('ArrowDown');
-        if (edge('ok')) onKey('Enter');
-        else if (edge('back')) onKey('Escape');
-        else if (edge('aux') && game.state === 'mode') onKey('KeyL');
-        else if (edge('sel') && game.state === 'mode') onKey('KeyP');
-        else if (edge('aux') && game.state === 'knights') onKey('KeyE');
-      }
-      padPrev[idx] = cur;
-    });
-    syncCtl();
+    if (consoleInput.poll({ multi: MODE[game.mode].players > 1, state: game.state, pressed, onKey, audioOn, menuKeys: PAD_MENU_KEYS })) syncCtl();
   }
   addEventListener('keydown', (e) => {
     audioOn();
@@ -392,7 +344,7 @@
     if (!e.repeat) onKey(e.code);
   });
   addEventListener('keyup', (e) => { down.delete(e.code); syncCtl(); });
-  addEventListener('blur', () => { down.clear(); touch.left = touch.right = touch.jump = false; for (const p of pad) p.left = p.right = p.jump = false; syncCtl(); });
+  addEventListener('blur', () => { down.clear(); touch.left = touch.right = touch.jump = false; consoleInput.clear(); syncCtl(); });
 
   // touch buttons (always player 1)
   const touchEl = document.getElementById('touch');
@@ -892,7 +844,7 @@
         if (!hit) continue;
         const [a, b] = this.players, dir = Math.sign(bx - ax) || 1;
         this.yank(a, dir * 7, -9 * this.g); this.yank(b, -dir * 7, -9 * this.g);
-        this.snagT = this.t + 1; this.cur = a; this.say('chain snagged!'); sfx.thud(); this.shake(0.15, 0.2);
+        this.snagT = this.t + 1; this.cur = a; this.say('chain snagged!'); sfx.thud(); this.shake(0.15, 0.2); consoleInput.rumble(0.4, 0.2, 100);
         burst(x, y, C.saw, 10, 5);
         return;
       }
@@ -978,6 +930,7 @@
       }
       this.shake(0.3, 0.4);
       sfx.die();
+      consoleInput.rumble(0.6, 0.3, 180);
       // the same killer 3+ times running on this level gets a streak line instead
       const sk = `${dk}|${kind}`;
       game.streak = game.streak && game.streak.k === sk ? { k: sk, n: game.streak.n + 1 } : { k: sk, n: 1 };
@@ -1035,7 +988,7 @@
         } else if (d0 > 0) this.banner.sub = `${d0} deaths each. equally bad.`;
         else this.banner.sub = 'first try?? suspicious.';
       }
-      sfx.win();
+      sfx.win(); consoleInput.rumble(0.15, 0.4, 140);
       const p = this.cur;
       burst(p.x + p.w / 2, p.y + p.h / 2, C.portal, 40, 10);
       const prog = save.progress;
@@ -1045,8 +998,36 @@
     }
   }
 
+  // ---------------------------------------------------------------- lazy level loader
+  // Each level is its own file (js/*/levels/NN-name.js, listed by js/*/course.js). A level's file is
+  // fetched with a <script> tag the first time it is played (this works from file://), and the next
+  // level is fetched in the background while you play.
+  const pendingLoads = new Map();
+  function loadLevel(modeId, idx) {
+    const def = course(modeId) && course(modeId)[idx];
+    if (!def) return Promise.reject(new Error(`Missing level ${modeId} #${idx + 1}`));
+    if (def.build) return Promise.resolve(def);
+    const key = `${modeId}:${idx}`;
+    if (pendingLoads.has(key)) return pendingLoads.get(key);
+    const p = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = def.file;
+      s.onload = () => { pendingLoads.delete(key); if (def.build) resolve(def); else reject(new Error(`Level failed to register: ${def.file}`)); };
+      s.onerror = () => { pendingLoads.delete(key); reject(new Error(`Failed to load ${def.file}`)); };
+      document.head.appendChild(s);
+    });
+    pendingLoads.set(key, p);
+    return p;
+  }
+  function preloadNext(modeId, idx) {
+    if (typeof document === 'undefined' || !document.head) return;
+    const list = course(modeId);
+    if (idx + 1 < list.length && !list[idx + 1].build) loadLevel(modeId, idx + 1).catch(() => {});
+  }
+
   // ---------------------------------------------------------------- game state
   const game = {
+    loadToken: 0,
     ckpt: null,   // { k: level key, phase } while a boss fight is under way
     state: 'title', // title | mode | select | play | end | knights | name | admin | cutscene
     tSel: 0, oSel: 0, exitT: -9,   // title button, settings row, when EXIT was pressed
@@ -1057,23 +1038,34 @@
     unlocked() { return admin.unlock ? course(this.mode).length : this.reached(); },
     clearInput() { pressed[0].clear(); pressed[1].clear(); },
     setMode(id) { this.mode = id; syncCtl(); },
-    start(idx, keepMessage = false) {
+    // start a level, fetching its file first if it has never been played (see loadLevel)
+    start(idx, keepMessage = false, banner = null) {
+      const modeId = this.mode, token = ++this.loadToken, def = course(modeId)[idx];
+      if (def && def.build) { this.enterLevel(idx, keepMessage, banner); return; }
+      loadLevel(modeId, idx).then(() => {
+        if (this.loadToken === token && this.mode === modeId) this.enterLevel(idx, keepMessage, banner);
+      }, () => {
+        if (this.loadToken === token) this.message = { text: 'failed to load level', t: 0 };
+      });
+    },
+    enterLevel(idx, keepMessage, banner) {
       this.ckpt = null;   // a fresh visit starts a boss from phase 1
       this.idx = idx; this.level = new Level(idx, this.mode); this.state = 'play';
       particles = []; fxs = []; this.clearInput(); if (!keepMessage) this.message = null;
       this.strikes = 0; this.runDeaths = [0, 0];
       if (MODE[this.mode].chained && idx === 0) this.level.banner = { text: 'SURPRISE!', sub: "you're chained together. good luck.", t: 0, life: 2.4 };
+      if (banner) this.level.banner = banner;
+      preloadNext(this.mode, idx);
     },
     restart() { this.level = new Level(this.idx, this.mode); this.clearInput(); },
     // too many deaths in one level: back one level, and that level's unlock is gone
     strikeOut() {
       const back = Math.max(0, this.idx - 1);
       save.progress[this.mode] = back + 1; persist();
-      this.start(back, true);
-      this.level.banner = {
+      this.start(back, true, {
         text: `${STRIKES} STRIKES`, t: 0, life: 2.6,
         sub: this.idx === 0 && back === 0 ? 'back to level 1. again.' : `back to level ${back + 1}. progress deleted.`,
-      };
+      });
     },
     next() {
       const n = this.idx + 1;
@@ -1808,7 +1800,7 @@
       ctx.globalAlpha = a; text(m.text, VW / 2, barH + 60, 26, C.danger, 'center', null, '#0a080c'); ctx.globalAlpha = 1;
     }
     ctx.fillStyle = 'rgba(10,8,12,0.8)'; ctx.fillRect(0, VH - 28, VW, 28);
-    const hint = padCount ? 'stick move · A jump · Y restart · start levels' : !touchEl.hidden && !two ? '◀ ▶ move · ▲ jump · R restart · ESC levels' : `${two ? 'P1 A D W · P2 ← → ↑' : '← → move · space jump'} · R restart · esc levels · M mute`;
+    const hint = consoleInput.count ? `stick move · ${pb('A')} jump · ${pb('Y')} restart · ${pb('START')} levels` : !touchEl.hidden && !two ? '◀ ▶ move · ▲ jump · R restart · ESC levels' : `${two ? 'P1 A D W · P2 ← → ↑' : '← → move · space jump'} · R restart · esc levels · M mute`;
     text(hint, VW / 2, VH - 14, 12, 'rgba(232,220,192,0.7)');
     const tags = [admin.unlock && 'N skip', admin.god && 'GOD', admin.speed !== 1 && `${admin.speed}x`].filter(Boolean);
     if (tags.length) text(`ADMIN: ${tags.join(' · ')}`, VW - 10, barH + 16, 12, C.danger, 'right');
@@ -1952,7 +1944,7 @@
       text(it.label(), r.x + 24, r.y + r.h / 2, 16, on ? C.portal : C.text, 'left');
       text(it.key, r.x + r.w - 24, r.y + r.h / 2, 16, C.dim, 'right');
     });
-    text(padCount ? '↑/↓ choose · A change · B back' : '↑/↓ choose · ENTER change · ESC back', VW / 2, VH - 30, 14, C.dim, 'center', null, '#0a080c');
+    text(consoleInput.count ? `↑/↓ choose · ${pb('A')} change · ${pb('B')} back` : '↑/↓ choose · ENTER change · ESC back', VW / 2, VH - 30, 14, C.dim, 'center', null, '#0a080c');
   }
 
   // ---- knights: local profiles, each with its own save, ranked on a leaderboard
@@ -1987,13 +1979,13 @@
     sfx.click();
     if (knights.list.length >= MAX_KNIGHTS) { game.kNote = `the roster is full (${MAX_KNIGHTS}). delete one first.`; return; }
     game.nameFor = null; game.name = `KNIGHT ${knights.next + 1}`; game.nameFresh = true; game.state = 'name';
-    if (!touchEl.hidden && !padCount) askName();   // no keyboard on a phone: use the system text box
+    if (!touchEl.hidden && !consoleInput.count) askName();   // no keyboard on a phone: use the system text box
   }
   // edit the selected knight's name in place (the cursor starts at the end, so backspace trims it)
   function renameKnight() {
     sfx.click(); game.kConfirm = null; game.kNote = '';
     game.nameFor = game.kId; game.name = knights.list.find((k) => k.id === game.kId).name; game.nameFresh = false; game.state = 'name';
-    if (!touchEl.hidden && !padCount) askName();
+    if (!touchEl.hidden && !consoleInput.count) askName();
   }
   function askName() {
     const n = window.prompt(game.nameFor != null ? 'Rename your knight' : 'Name your knight', game.name);
@@ -2037,7 +2029,7 @@
     panel(KBTN.del.x, KBTN.del.y, KBTN.del.w, KBTN.del.h, delOn, knights.list.length < 2);
     text(delOn ? 'SURE? (X)' : 'DELETE (X)', KBTN.del.x + KBTN.del.w / 2, KBTN.del.y + KBTN.del.h / 2, 16, delOn ? C.danger : C.text);
     if (game.kNote) text(game.kNote, VW / 2, 500, 14, C.danger);
-    text(padCount ? '←/→ board · ↑/↓ knight · A play as · Y rename · B back' : '←/→ board · ↑/↓ knight · ENTER play as · ESC back', VW / 2, VH - 16, 12, C.dim, 'center', null, '#0a080c');
+    text(consoleInput.count ? `←/→ board · ↑/↓ knight · ${pb('A')} play as · ${pb('Y')} rename · ${pb('B')} back` : '←/→ board · ↑/↓ knight · ENTER play as · ESC back', VW / 2, VH - 16, 12, C.dim, 'center', null, '#0a080c');
   }
 
   function drawName(t) {
@@ -2046,7 +2038,7 @@
     panel(VW / 2 - 220, 220, 440, 80, true);
     const cursor = !game.nameFresh && Math.sin(t * 6) > 0 ? '_' : ' ';
     text(game.name + cursor, VW / 2, 260, 32, game.nameFresh ? C.dim : C.text);
-    text(padCount ? 'A ok · B cancel' : 'type a name · ENTER ok · ESC cancel', VW / 2, 350, 16, C.dim);
+    text(consoleInput.count ? `${pb('A')} ok · ${pb('B')} cancel` : 'type a name · ENTER ok · ESC cancel', VW / 2, 350, 16, C.dim);
   }
 
   const SEL = { cols: 5, w: 120, h: 86, gapX: 24, gapY: 14, viewTop: 116, viewBottom: 404 };
@@ -2157,7 +2149,7 @@
     menuBg(t);
     text('CHOOSE YOUR SUFFERING', VW / 2, 80, 36, C.player, 'center', null, '#1a0408');
     panel(KBTN.mode.x, KBTN.mode.y, KBTN.mode.w, KBTN.mode.h);
-    text(`${knightName()} · ${padCount ? 'BACK' : 'P'}`, KBTN.mode.x + KBTN.mode.w / 2, KBTN.mode.y + KBTN.mode.h / 2, 16, C.portal);
+    text(`${knightName()} · ${consoleInput.count ? pb('SELECT').toUpperCase() : 'P'}`, KBTN.mode.x + KBTN.mode.w / 2, KBTN.mode.y + KBTN.mode.h / 2, 16, C.portal);
     const fakeL = { g: 1, invert: false };
     MODES.forEach((m, i) => {
       const r = modeRect(i), on = i === game.modeSel, cx = r.x + r.w / 2;
@@ -2191,9 +2183,9 @@
       text(`level ${lvl} / ${course(m.id).length}`, cx, r.y + 235, 13, C.danger, 'center', 'normal');
     });
     const m = MODES[game.modeSel];
-    text(padCount ? `Controller${padCount > 1 ? `s (${padCount})` : ''} connected · Stick/D-pad move · A jump` : m.hint, VW / 2, MCARD.top + MCARD.h + 45, 15, C.portal, 'center', null, '#0a080c');
-    if (m.players > 1 && matchMedia('(pointer: coarse)').matches && padCount < 2) text('2-player modes need a keyboard or 2 controllers', VW / 2, MCARD.top + MCARD.h + 72, 13, C.danger, 'center', 'normal');
-    text(padCount ? '←/→ choose · A play · Y pick level · B back' : '←/→ choose · ENTER play · L pick level · ESC back', VW / 2, VH - 30, 14, C.dim, 'center', null, '#0a080c');
+    text(consoleInput.count ? `Controller${consoleInput.count > 1 ? `s (${consoleInput.count})` : ''} connected · Stick/D-pad move · ${pb('A')} jump` : m.hint, VW / 2, MCARD.top + MCARD.h + 45, 15, C.portal, 'center', null, '#0a080c');
+    if (m.players > 1 && matchMedia('(pointer: coarse)').matches && consoleInput.count < 2) text('2-player modes need a keyboard or 2 controllers', VW / 2, MCARD.top + MCARD.h + 72, 13, C.danger, 'center', 'normal');
+    text(consoleInput.count ? `←/→ choose · ${pb('A')} play · ${pb('Y')} pick level · ${pb('B')} back` : '←/→ choose · ENTER play · L pick level · ESC back', VW / 2, VH - 30, 14, C.dim, 'center', null, '#0a080c');
   }
 
   // the bottom of the castle: braziers, a stone tablet with your record
@@ -2244,7 +2236,16 @@
 
   // deterministic hooks for automated tests (no effect on normal play)
   window.__ragebait = {
-    game, save, knights, key: onKey, useKnight, addKnight, deleteKnight, playCut, keys: ctl[0], pressed: pressed[0], ctl, pressedAll: pressed, pollPads,
+    game, save, knights, key: onKey, useKnight, addKnight, deleteKnight, playCut, keys: ctl[0], pressed: pressed[0], ctl, pressedAll: pressed, pollPads, consoleInput,
+    // fetch level files up front so load() is synchronous (tests)
+    preload(onlyMode, level1Based) {
+      const jobs = [];
+      for (const m of onlyMode ? [onlyMode] : MODES.map((x) => x.id)) {
+        if (level1Based) jobs.push(loadLevel(m, level1Based - 1));
+        else for (let i = 0; i < course(m).length; i++) jobs.push(loadLevel(m, i));
+      }
+      return Promise.all(jobs);
+    },
     load(i, mode = 'single') { game.setMode(mode); game.start(i); },
     step(n = 1) { for (let i = 0; i < n; i++) game.level.step(STEP); },
     STEP,
