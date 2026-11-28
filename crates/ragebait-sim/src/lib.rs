@@ -136,25 +136,32 @@ impl SimWasm {
         self.inner.sync_ptrs();
     }
 
+    // the level world, drawn in four layers (render.rs); seg_end(i) is where layer i ends in the vertex buffer
     #[allow(clippy::too_many_arguments)]
-    pub fn build_gameplay_verts(
-        &mut self,
-        t: f64,
-        g: f64,
-        invert: bool,
-        chained: bool,
-        rope: f64,
-        dark_r: f64,
-        cur_p_idx: usize,
-    ) {
-        self.inner
-            .build_gameplay_verts(t, g, invert, chained, rope, dark_r, cur_p_idx);
+    pub fn build_world(&mut self, t: f64, area: usize, calm: bool, g: f64, invert: bool, chained: bool, rope: f64, cur: usize, dark_r: f64, dark_a: f64) {
+        self.inner.build_world(t, area, calm, g, invert, chained, rope, cur, dark_r, dark_a);
         self.inner.sync_ptrs();
     }
 
-    pub fn build_bg_verts(&mut self) {
-        self.inner.build_bg_verts();
-        self.inner.sync_ptrs();
+    pub fn seg_end(&self, i: usize) -> u32 {
+        self.inner.seg_ends[i]
+    }
+
+    // where a piece of art is in TS's texture atlas (render.rs SLOT_* numbers)
+    pub fn set_atlas(&mut self, slot: usize, layer: f32, x: f32, y: f32, w: f32, h: f32) {
+        if self.inner.atlas.len() <= slot {
+            self.inner.atlas.resize(slot + 1, [0.0; 5]);
+        }
+        self.inner.atlas[slot] = [layer, x, y, w, h];
+    }
+
+    // a pixelfx sheet's frame data (render.rs FX_* ids)
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_fx(&mut self, id: usize, w: f32, h: f32, px: f32, py: f32, cols: f32, n: f32, fps: f32, looping: bool) {
+        if self.inner.fx.len() <= id {
+            self.inner.fx.resize(id + 1, [0.0; 8]);
+        }
+        self.inner.fx[id] = [w, h, px, py, cols, n, fps, if looping { 1.0 } else { 0.0 }];
     }
 
     pub fn set_snag_t(&mut self, v: f64) {
@@ -282,9 +289,12 @@ mod tests {
         }
         assert_eq!(eng.particles.count, 0);
 
-        eng.build_gameplay_verts(0.5, 1.0, false, true, 4.2, 3.0, 0);
+        eng.build_world(0.5, 0, false, 1.0, false, true, 4.2, 0, 3.0, 1.0);
         assert!(!eng.verts.is_empty());
         assert_eq!(eng.verts.len() % VERT_STRIDE, 0);
+        // the four layers end in order, the last one at the end of the buffer
+        assert!(eng.seg_ends.windows(2).all(|w| w[0] <= w[1]));
+        assert_eq!(eng.seg_ends[3] as usize, eng.verts.len());
     }
 
     #[test]

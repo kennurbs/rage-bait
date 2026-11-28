@@ -61,8 +61,3 @@ export const SKINS: readonly Skin[] = [
   { main: '#3a7ac8', dark: '#1c3e7a', hi: '#70a8e8', plume: '#ff8a2a', name: 'BLUE' },
 ];
 
-export function colorToRgbaU32(hex: string): number {
-  if (!hex || hex[0] !== '#') return 0xffffffff;
-  const n = parseInt(hex.slice(1), 16);
-  return ((n << 8) | 0xff) >>> 0;
-}

@@ -1,12 +1,14 @@
-// Drawing the level and the HUD (through gfx.ts). Sprites are drawn to their exact hitboxes; hazards look the same in
+// Drawing the level and the HUD (through gfx.ts). Rust draws the level world (render.rs); this draws what lives in TS
+// (bosses, text, marks, pickups, the lazer, the HUD) between its layers, plus the menus' sprites. Sprites are drawn to their exact hitboxes; hazards look the same in
 // every area; real and fake portals share a sprite (that's the joke); background decor never looks like a hazard.
-import { AREAS, areaOf, art, FX_DATA, hash, sawFrames } from './art';
+import { AREAS, areaOf, art, FX_DATA, sawFrames } from './art';
 import { C, P, SKINS, STRIKES, TILE, VH, VW } from './constants';
 import { type Gfx, PX } from './gfx';
 import { LEVELS } from './helpers';
 import type { Level, Obj } from './level';
 import { dkey } from './save';
-import type { AdminState, Block, Button, Door, Flag, Laser, Pad, Player, SaveData, Saw, Spike } from './types';
+import { buildWorldVerts } from './sim/bridge';
+import type { AdminState, Door, Player, SaveData, Saw } from './types';
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 export const sn = (v: number): number => Math.round(v / PX) * PX; // snap to the art-pixel grid
@@ -67,33 +69,6 @@ export function drawBg(n = 0): void {
   G.image(e, 0, 0, e.w, e.h, 0, 0, VW, VH);
 }
 
-// wall lights and life behind the level; never anything that could pass for a hazard
-function drawDecor(n: number, t: number): void {
-  if (n === 0) for (const tx of [5, 13, 21, 29]) drawFx('torch', t + tx * 0.37, tx * TILE, 6.2 * TILE);
-  if (n === 1) {
-    for (const tx of [9, 25]) drawFx('torch-blue', t + tx * 0.37, tx * TILE, 6.2 * TILE);
-    const bx = ((t * 40) % (VW + 600)) - 300; // a bat crosses the top every so often
-    drawFx('bat', t, bx, 2.6 * TILE, 0.55);
-  }
-  if (n === 2) for (const tx of [7, 24]) drawFx('torch-green', t + tx * 0.37, tx * TILE, 6.2 * TILE);
-  // ambient motes: dust falls in the crypt, spores drift in the depths, embers rise in the core
-  if (n >= 1) {
-    for (let k = 0; k < 28; k++) {
-      const sx = hash(k, n) * VW, sp = 10 + hash(n, k) * 18, ph = hash(k, k + n) * VH;
-      if (n === 1) R(sx + Math.sin(t + k) * 6, (ph + t * sp) % VH, PX, PX, 'rgba(200,208,224,0.35)');
-      if (n === 2 && k % 2) R(sx + Math.sin(t * 0.7 + k) * 14, (ph - t * sp * 0.5 + VH * 4) % VH, PX, PX, 'rgba(155,240,224,0.7)');
-      if (n === 3) R(sx + Math.sin(t * 2 + k) * 8, (ph - t * sp * 2.4 + VH * 40) % VH, PX, PX, k % 3 ? '#ff8a2a' : '#ffe27a');
-    }
-  }
-}
-
-function drawButton(bt: Button): void {
-  const x = bt.x * TILE, y = bt.y * TILE, w = bt.w * TILE, depth = bt.down ? 2 : 6;
-  R(x - 2, y - 4, w + 4, 4, '#4a4352');
-  R(x + 4, y - 4 - depth, w - 8, depth, bt.color);
-  R(x + 4, y - 4 - depth, w - 8, PX, 'rgba(255,255,255,0.45)');
-}
-
 export function drawCrate(b: Obj): void {
   const j = b.armed && !b.spiky ? (Math.random() - 0.5) * 4 : 0;
   const x = b.x * TILE + j, y = b.y * TILE, w = b.w * TILE, h = b.h * TILE;
@@ -110,61 +85,6 @@ export function drawCrate(b: Obj): void {
   R(x, y, w, h, '#3a2010'); R(x + 2, y + 2, w - 4, h - 4, C.crate);
   for (let k = 12; k < h - 4; k += 12) R(x + 2, y + k, w - 4, 2, '#5e3a1c');
   R(x, y + 6, w, 6, '#6b6b78'); R(x, y + h - 12, w, 6, '#6b6b78'); R(x, y + 6, w, 2, '#9a9aa8'); R(x, y + h - 12, w, 2, '#9a9aa8');
-}
-
-function drawBlock(b: Block, L: Level): void {
-  if (b.gone) return;
-  if (b.crate) return drawCrate(b);
-  let ox = 0, oy = 0;
-  if (b.pending) { ox = (Math.random() - 0.5) * 3; oy = (Math.random() - 0.5) * 2; }
-  const x = sn(b.x * TILE + ox), y = sn(b.y * TILE + oy), w = sn(b.w * TILE), h = sn(b.h * TILE);
-  if (b.hidden) {
-    // a few gold twinkles, staggered so one is always shining
-    const n = Math.max(3, Math.round(b.w * 2));
-    for (let i = 0; i < n; i++) {
-      const ph = (L.t + b.sparkle + i * (1.6 / n) * 1.7) % 1.6;
-      if (ph >= 0.7) continue;
-      const k = Math.sin((ph / 0.7) * Math.PI), s = Math.round(1 + 2 * k) * PX;
-      const sx = x + w * ((b.sparkle * 7 + i * 0.618) % 1), sy = y + h * (0.2 + 0.6 * ((b.sparkle * 3 + i * 0.382) % 1));
-      G.alpha = 0.95 * k;
-      R(sx - s, sy, s * 2 + PX, PX, C.portal); R(sx, sy - s, PX, s * 2 + PX, C.portal); R(sx, sy, PX, PX, '#fff8d6');
-    }
-    G.alpha = 1;
-    return;
-  }
-  // the texture rides along when a block moves, and lines up across blocks that haven't
-  if (b.bx0 === undefined) { b.bx0 = b.x; b.by0 = b.y; }
-  const n = areaOf(L.idx), ax = sn((b.x - b.bx0) * TILE + ox), ay = sn((b.y - b.by0!) * TILE + oy);
-  if (b.ghost) G.alpha = 0.14; // see-through: a secret room drawn behind it
-  G.pattern(art.face[n], x, y, w, h, ax, ay);
-  G.pattern(art.top[n], x, y, w, Math.min(h, 5 * PX), ax, y);
-  R(x, y + h - PX, w, PX, 'rgba(0,0,0,0.35)');
-  if (b.link) { // linked to a button of the same colour: a column of gems
-    for (let k = 0; k * 12 < h - 8; k++) { R(x + w / 2 - 4, y + 6 + k * 12, 8, 6, '#0c080c'); R(x + w / 2 - 2, y + 6 + k * 12, 4, 6, b.link); R(x + w / 2 - 4, y + 8 + k * 12, 8, 2, b.link); }
-  }
-  G.alpha = 1;
-  if (b.flash > 0) { G.alpha = (b.flash / 0.4) * (ui.save.calm ? 0.3 : 1); R(x, y, w, h, C.portal); G.alpha = 1; }
-}
-
-function drawLadder(l: Obj): void {
-  const x = l.x * TILE, y = l.y * TILE, w = l.w * TILE, h = l.h * TILE;
-  R(x + 4, y, 4, h, '#6e4a2a'); R(x + w - 8, y, 4, h, '#6e4a2a');
-  for (let k = 6; k < h; k += 12) { R(x + 4, y + k, w - 8, 4, '#8a5a2b'); R(x + 4, y + k, w - 8, PX, '#a8754f'); }
-}
-
-function drawSpike(s: Spike): void {
-  if (s.out <= 0.01) return;
-  const hgt = Math.max(1, Math.round((0.62 * TILE * s.out) / PX)); // in art pixels
-  // whole triangles spread over the exact width, so fractional rows don't spill into their neighbours
-  const n = Math.max(1, Math.round(s.w)), tw = (s.w / n) * TILE, up = s.dir === 'up';
-  for (let i = 0; i < n; i++) {
-    const x0 = sn(s.x * TILE + i * tw), x1 = sn(s.x * TILE + (i + 1) * tw), mid = sn((x0 + x1) / 2), half = (x1 - x0) / 2 - PX, y0 = sn(s.y * TILE);
-    for (let j = 0; j < hgt; j++) {
-      const hw = sn((half * (j + 1)) / hgt), yy = up ? y0 - (hgt - j) * PX : y0 + (hgt - j - 1) * PX;
-      R(mid - hw, yy, hw, PX, '#f4ecd8'); R(mid, yy, PX, PX, C.spike); R(mid + PX, yy, hw, PX, '#9a8c70');
-    }
-    R(x0 + PX, up ? y0 - PX : y0, x1 - x0 - 2 * PX, PX, '#5a5048');
-  }
 }
 
 // real and fake portals are the same sprite: that's the joke
@@ -207,44 +127,6 @@ function drawQte(L: Level): void {
     text(f.ok ? 'NICE!' : 'MISSED', VW / 2, 150, 54, f.ok ? C.flag : C.danger, 'center', null, '#0a080c');
     G.alpha = 1;
   }
-}
-
-function drawLaser(l: Laser, t: number): void {
-  const x = l.x * TILE, y = l.y * TILE, w = l.w * TILE, h = l.h * TILE, vert = l.h >= l.w;
-  if (l.live) {
-    G.alpha = 0.35; R(x - (vert ? 2 : 0), y - (vert ? 0 : 2), w + (vert ? 4 : 0), h + (vert ? 0 : 4), C.danger); G.alpha = 1;
-    R(x, y, w, h, C.danger);
-    if (vert) R(x + w / 2 - 1, y, PX, h, '#ffd6dd'); else R(x, y + h / 2 - 1, w, PX, '#ffd6dd');
-  } else {
-    G.alpha = l.warn ? (ui.save.calm ? 0.75 : Math.sin(t * 60) > 0 ? 0.9 : 0.3) : 0.25;
-    if (vert) for (let j = 0; j < h; j += 6) R(x + w / 2 - 1, y + j, PX, PX, C.danger);
-    else for (let j = 0; j < w; j += 6) R(x + j, y + h / 2 - 1, PX, PX, C.danger);
-    G.alpha = 1;
-  }
-  // emitters at both ends
-  if (vert) { R(x - 4, y, w + 8, 6, '#4a4352'); R(x - 4, y + h - 6, w + 8, 6, '#4a4352'); R(x + w / 2 - 1, y + 2, PX, PX, C.danger); }
-  else { R(x, y - 4, 6, h + 8, '#4a4352'); R(x + w - 6, y - 4, 6, h + 8, '#4a4352'); R(x + 2, y + h / 2 - 1, PX, PX, C.danger); }
-}
-
-const padBox = (p: Pad): { x: number; y: number; w: number; h: number } => (p.g < 0 ? { x: p.x, y: p.y - 0.25, w: p.w, h: 0.25 } : { x: p.x, y: p.y, w: p.w, h: 0.25 });
-function drawPad(pd: Pad, t: number): void {
-  const b = padBox(pd), x = b.x * TILE, y = b.y * TILE, w = b.w * TILE, h = b.h * TILE, up = pd.g < 0;
-  R(x, y, w, h, '#2a2430'); R(x + 2, up ? y : y + h - 4, w - 4, 4, C.pad);
-  const n = Math.round(pd.w * 2), on = Math.sin(t * 5) > 0;
-  for (let i = 0; i < n; i++) { // chevrons that climb away from the pad
-    const ax = x + (i + 0.5) * (w / n), k = Math.floor((t * 6) % 3), ay = up ? y - 6 - k * 6 : y + h + 6 + k * 6;
-    G.alpha = on ? 0.9 : 0.6;
-    R(ax - 1, ay, PX, PX, '#c684ff'); R(ax - 3, ay + (up ? 2 : -2), PX, PX, '#c684ff'); R(ax + 1, ay + (up ? 2 : -2), PX, PX, '#c684ff');
-  }
-  G.alpha = 1;
-}
-
-function drawFlag(f: Flag, t: number): void {
-  const x = (f.x + 0.45) * TILE, top = f.y * TILE, bot = (f.y + f.h) * TILE;
-  R(x, top, 4, bot - top, '#6b6b78');
-  const col = f.evil ? C.danger : C.flag, wave = Math.sin(t * 6) > 0 ? 2 : 0;
-  for (let j = 0; j < 9; j++) R(x + 4, top + j * PX + (j > 4 ? wave : 0), (11 - Math.abs(j - 4) * 2) * PX, PX, col);
-  if (f.evil) { R(x + 8, top + 6, PX, PX, '#000'); R(x + 12, top + 6, PX, PX, '#000'); }
 }
 
 // pickup icons, centred on screen point (x, y), in art pixels: an outline pass, then the colours
@@ -335,19 +217,6 @@ export function drawPlayer(p: Partial<Player> & { x: number; y: number; w: numbe
   if (p.parry) { const bx = look < 0 ? w + l : l - 3; r(bx, t - 4, 3, 10, o); r(bx + 1, t - 3, 1, 7, '#c8c4d0'); r(bx, t + 3, 3, 1, '#ffd23f'); } // the sword on its back
   G.restore();
   G.alpha = 1;
-}
-
-function drawChain(L: Level): void {
-  const [a, b] = L.players;
-  if (a.dead || b.dead) return;
-  const ax = (a.x + a.w / 2) * TILE, ay = (a.y + a.h / 2) * TILE, bx = (b.x + b.w / 2) * TILE, by = (b.y + b.h / 2) * TILE;
-  const d = Math.hypot(bx - ax, by - ay) / TILE, sag = Math.max(0, L.rope - d) * 0.55 * TILE * L.g;
-  const mx = (ax + bx) / 2, my = (ay + by) / 2 + sag, n = 18;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n, u = 1 - t;
-    const x = u * u * ax + 2 * u * t * mx + t * t * bx, y = u * u * ay + 2 * u * t * my + t * t * by;
-    R(x - 2, y - 2, 4, 4, a.taut ? C.danger : i % 2 ? '#6b6b78' : '#9a9aa8');
-  }
 }
 
 function drawBubble(b: { str: string; t: number; p: Player }, L: Level): void {
@@ -446,40 +315,25 @@ export function skipButton(t: number): void {
 export function drawLevel(L: Level): void {
   const { save, admin, game } = ui;
   const t = L.t, n = areaOf(L.idx);
-  G.save();
-  if (L.shakeT > 0 && !save.calm) G.translate(sn((Math.random() - 0.5) * L.shakeMag * TILE), sn((Math.random() - 0.5) * L.shakeMag * TILE));
-  if (L.view.mirror) { G.translate(VW, 0); G.scale(-1, 1); }
-  if (L.view.flip) { G.translate(0, VH); G.scale(1, -1); }
-  drawBg(n);
-  drawDecor(n, t);
-  for (const f of L.flags) drawFlag(f, t);
-  for (const d of L.doors) drawDoor(d, t, L);
-  for (const s of L.spikes) drawSpike(s);
-  for (const l of L.ladders) drawLadder(l);
-  for (const s of L.saws) if (s.buried) drawSaw(s); // drawn under blocks: only the exposed half shows
-  for (const b of L.blocks) drawBlock(b, L);
-  for (const pd of L.pads) drawPad(pd, t);
-  for (const bt of L.buttons) drawButton(bt);
-  for (const s of L.saws) if (!s.buried) drawSaw(s);
-  for (const b of L.bosses) drawBoss(b, L, t);
-  for (const l of L.lasers) drawLaser(l, t);
-  // level text sits above blocks with a dark outline so gates/ceilings never cut it off
-  for (const tx of L.texts) text(tx.str, tx.x * TILE, tx.y * TILE, 18, AREAS[n].text, 'left', null, '#0a080c');
-  if (L.chained) drawChain(L);
-  for (const p of L.players) drawPlayer(p, L);
-  for (const f of fxs) drawFx(f.name, f.t, f.x, f.y);
   // reduce flashing: the lights-out flicker becomes a half-dim reveal instead of black/bright/black
   if (L.dark) { L.lastDark = L.dark; L.lastDarkT = L.t; }
   const darkR = L.dark || (save.calm && L.lastDark && L.t - L.lastDarkT < 0.4 ? L.lastDark : 0);
-  if (darkR) {
-    if (!L.dark) G.alpha = 0.55;
-    const p = L.cur, cx = sn((p.x + p.w / 2) * TILE), cy = sn((p.y + p.h / 2) * TILE), rpx = Math.round((darkR * TILE) / PX), S = rpx * 2 + 2;
-    const x0 = cx - S, y0 = cy - S, x1 = x0 + S * PX, y1 = y0 + S * PX;
-    G.dark(x0, y0, rpx, '#05050e');
-    G.fill(-VW, -VH, VW * 3, y0 + VH, '#05050e'); G.fill(-VW, y1, VW * 3, VH * 2, '#05050e');
-    G.fill(-VW, y0, x0 + VW, y1 - y0, '#05050e'); G.fill(x1, y0, VW * 2, y1 - y0, '#05050e');
-    G.alpha = 1;
-  }
+  // Rust draws the world (render.rs) in four layers; the pieces that live in TS go in between, in this order
+  const shake = L.shakeT > 0 && !save.calm, sx = shake ? sn((Math.random() - 0.5) * L.shakeMag * TILE) : 0, sy = shake ? sn((Math.random() - 0.5) * L.shakeMag * TILE) : 0;
+  const { v, ends } = buildWorldVerts(L, n, save.calm, darkR, L.dark ? 1 : 0.55);
+  const layer = (i: number): void => G.verts(v.subarray(i ? ends[i - 1] : 0, ends[i]), L.view.mirror, L.view.flip, sx, sy);
+  G.save();
+  G.translate(sx, sy);
+  if (L.view.mirror) { G.translate(VW, 0); G.scale(-1, 1); }
+  if (L.view.flip) { G.translate(0, VH); G.scale(1, -1); }
+  layer(0); // the wall, decor, flags, portals, spikes, ladders, blocks, pads, buttons, saws
+  for (const b of L.bosses) drawBoss(b, L, t);
+  layer(1); // lasers
+  // level text sits above blocks with a dark outline so gates/ceilings never cut it off
+  for (const tx of L.texts) text(tx.str, tx.x * TILE, tx.y * TILE, 18, AREAS[n].text, 'left', null, '#0a080c');
+  layer(2); // the chain, the knights
+  for (const f of fxs) drawFx(f.name, f.t, f.x, f.y);
+  layer(3); // particles, the darkness
   for (const b of L.bosses) drawBossLit(b, L, t);
   for (const m of L.marks) drawMark(m);
   for (const k of L.pickups) drawPickup(k);

@@ -15,7 +15,7 @@ import {
 } from './menus';
 import { registerMultiMode } from './multi/mode';
 import { loadKnights, loadSave, persistKnights, persistSave, removeSave } from './save';
-import { clearParticles, initSim, stepParticles } from './sim/bridge';
+import { clearParticles, initSim, stepParticles, tellArt } from './sim/bridge';
 import { registerSinglesMode } from './singles/mode';
 import { registerSpecialMode } from './special/mode';
 import type { AdminState, ControlState, Game, LevelDef, ModeId } from './types';
@@ -29,6 +29,7 @@ async function startGame(): Promise<void> {
   // the pixel font must be in before any text is cached
   try { await Promise.race([document.fonts.load('16px BoldPixels'), new Promise((r) => setTimeout(r, 3000))]); } catch { /* fall back */ }
   await buildArt(G);
+  tellArt(); // where the art is, for Rust's renderer
   // the 3D cutscenes are their own chunk (three.js); null without WebGL, and then every cutscene is skipped
   const CUT = await import('./cutscenes').then((m) => m.Cutscenes, (e) => { console.error(e); return null; });
 
@@ -464,4 +465,9 @@ registerSpecialMode();
 
 startGame().catch((err) => {
   console.error('Failed to boot Master Baiter:', err);
+  // no WebGL2 (or a broken boot): say so on the page instead of a black screen
+  const msg = document.createElement('p');
+  msg.textContent = /WebGL2/.test(String(err)) ? 'Master Baiter needs WebGL2, which this browser does not have.' : 'Master Baiter failed to start. Reload to try again.';
+  msg.style.cssText = 'position:fixed;inset:0;margin:auto;height:2em;text-align:center;color:#e0453a;font:16px BoldPixels,monospace';
+  document.body.append(msg);
 });

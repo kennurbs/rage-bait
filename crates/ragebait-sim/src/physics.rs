@@ -17,8 +17,13 @@ pub struct SimEngine {
     pub events: Vec<f64>,
     pub verts: Vec<f32>,
     pub ptrs: [u32; PTR_COUNT],
-    pub saw_unit: [(f32, f32); 24],
-    pub star_unit: [(f32, f32); 16],
+    // drawing (render.rs): the texture atlas entries TS uploaded (layer, x, y, w, h per slot), the pixelfx sheets'
+    // frame data, where each layer of the world ends in `verts`, the current alpha, and a source for jitter
+    pub atlas: Vec<[f32; 5]>,
+    pub fx: Vec<[f32; 8]>,
+    pub seg_ends: [u32; 4],
+    pub alpha: f32,
+    pub jitter: u32,
     pub particles: ParticlePool,
     moving: Vec<usize>,
     pub snag_t: f64,
@@ -36,18 +41,6 @@ impl Default for SimEngine {
 
 impl SimEngine {
     pub fn new() -> Self {
-        let mut saw_unit = [(0.0f32, 0.0f32); 24];
-        for (k, slot) in saw_unit.iter_mut().enumerate() {
-            let a = (k as f32 / 24.0) * std::f32::consts::TAU;
-            let r = if k % 2 == 1 { 0.78 } else { 1.0 };
-            *slot = (a.cos() * r, a.sin() * r);
-        }
-        let mut star_unit = [(0.0f32, 0.0f32); 16];
-        for (k, slot) in star_unit.iter_mut().enumerate() {
-            let a = (k as f32 / 16.0) * std::f32::consts::TAU;
-            let r = if k % 2 == 1 { 0.5 } else { 0.85 };
-            *slot = (a.cos() * r, a.sin() * r);
-        }
         let mut eng = Self {
             players: Vec::with_capacity(2 * PLAYER_STRIDE),
             jq: [Vec::with_capacity(8), Vec::with_capacity(8)],
@@ -63,8 +56,11 @@ impl SimEngine {
             events: Vec::with_capacity(32 * EVT_STRIDE),
             verts: Vec::with_capacity(16384 * VERT_STRIDE),
             ptrs: [0; PTR_COUNT],
-            saw_unit,
-            star_unit,
+            atlas: Vec::new(),
+            fx: Vec::new(),
+            seg_ends: [0; 4],
+            alpha: 1.0,
+            jitter: 0x2545_f491,
             particles: ParticlePool::new(),
             moving: Vec::with_capacity(32),
             snag_t: 0.0,

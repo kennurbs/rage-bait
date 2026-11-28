@@ -1,10 +1,12 @@
 import init, { SimWasm } from './pkg/ragebait_sim';
+import { art, FX_DATA, sawFrames } from '../art';
 import { sfx } from '../audio';
-import { colorToRgbaU32, LINK } from '../constants';
+import { LINK, TILE } from '../constants';
+import { type AtlasEntry, PX, rgba } from '../gfx';
 import type { ControlState, LevelRuntime } from '../types';
 
-const PLAYER_STRIDE = 17;
-const BLOCK_STRIDE = 18;
+const PLAYER_STRIDE = 18;
+const BLOCK_STRIDE = 20;
 const SPIKE_STRIDE = 6;
 const SAW_STRIDE = 7;
 const LASER_STRIDE = 8;
@@ -36,6 +38,7 @@ const PF_DEAD = 1 << 4;
 const PF_DONE = 1 << 5;
 const PF_TAUT = 1 << 6;
 const PF_AIR_JUMP = 1 << 7;
+const PF_PARRY = 1 << 8;
 
 const BF_SOLID = 1 << 0;
 const BF_HIDDEN = 1 << 1;
@@ -87,7 +90,8 @@ function packColor(col: string | null): number {
   if (!col) return 0;
   let v = linkColorCache.get(col);
   if (v === undefined) {
-    v = colorToRgbaU32(col);
+    const [r, g, b, a] = rgba(col);
+    v = ((Math.round(r * 255) << 24) | (Math.round(g * 255) << 16) | (Math.round(b * 255) << 8) | Math.round(a * 255)) >>> 0;
     linkColorCache.set(col, v);
   }
   return v;
@@ -168,8 +172,10 @@ function packPlayers(L: LevelRuntime, minimal: boolean): void {
     if (p.done) pf |= PF_DONE;
     if (p.taut) pf |= PF_TAUT;
     if (p.airJump) pf |= PF_AIR_JUMP;
+    if (p.parry) pf |= PF_PARRY;
     f64View[b + 13] = pf;
     f64View[b + 16] = p.djT;
+    f64View[b + 17] = p.hurtT;
     f64View[b + 14] = p.ground ? L.blocks.indexOf(p.ground) : -1;
     f64View[b + 15] = p.onP ? L.players.indexOf(p.onP) : -1;
   }
@@ -197,6 +203,10 @@ function packBlocks(L: LevelRuntime, mode: 'buttons' | 'sim' | 'render'): void {
     if (mode === 'render') {
       f64View[b + 10] = blk.sparkle;
       f64View[b + 17] = packColor(blk.link);
+      // the texture rides along when a block moves: anchored where it was first drawn
+      if (blk.bx0 === undefined) { blk.bx0 = blk.x; blk.by0 = blk.y; }
+      f64View[b + 18] = (blk.x - blk.bx0) * TILE;
+      f64View[b + 19] = (blk.y - blk.by0!) * TILE;
     }
     if (blk.goal) {
       f64View[b + 11] = blk.goal.x;
@@ -589,22 +599,34 @@ export function stepPhysicsSim(
   }
 }
 
-export function buildBgVerts(): Float32Array {
-  const s = sim!;
-  s.build_bg_verts();
-  refreshViews();
-  const ptr = u32View[ptrsIdx + PTR_VERTS] >> 2;
-  const len = s.verts_len();
-  return f32View.subarray(ptr, ptr + len);
+// ---- drawing (render.rs): where the art is, then the world in four layers
+const FX_IDS = ['portal', 'portal-hot', 'torch', 'torch-blue', 'torch-green', 'bat']; // render.rs FX_*
+const SLOT_FX = 12, SLOT_SAW = 32;
+const sawsTold = new Set<number>();
+const tell = (slot: number, e: AtlasEntry): void => sim!.set_atlas(slot, e.layer, e.x, e.y, e.w, e.h);
+function tellSaw(rpx: number): void {
+  if (sawsTold.has(rpx)) return;
+  sawFrames(rpx).forEach((e, step) => tell(SLOT_SAW + rpx * 8 + step, e));
+  sawsTold.add(rpx);
+}
+// after art.ts has packed the atlas
+export function tellArt(): void {
+  for (let n = 0; n < 4; n++) { tell(n, art.bg[n]); tell(4 + n, art.face[n]); tell(8 + n, art.top[n]); }
+  FX_IDS.forEach((name, id) => {
+    const m = FX_DATA[name];
+    tell(SLOT_FX + id, art.fx[name]);
+    sim!.set_fx(id, m.w, m.h, m.px, m.py, m.cols, m.n, m.fps, m.loop);
+  });
+  for (const r of art.saws.keys()) tellSaw(r);
 }
 
-export function buildGameplayVerts(L: LevelRuntime): Float32Array {
+export function buildWorldVerts(L: LevelRuntime, area: number, calm: boolean, darkR: number, darkA: number): { v: Float32Array; ends: number[] } {
   const s = sim!;
+  for (const sw of L.saws) tellSaw(Math.max(3, Math.round((sw.r * TILE) / PX)));
   packCore(L, true);
-  const curIdx = Math.max(0, L.players.indexOf(L.cur));
-  s.build_gameplay_verts(L.t, L.g, L.invert, L.chained, L.rope, L.dark, curIdx);
+  const cur = Math.max(0, L.players.indexOf(L.cur));
+  s.build_world(L.t, area, calm, L.g, L.invert, L.chained, L.rope, cur, darkR, darkA);
   refreshViews();
   const ptr = u32View[ptrsIdx + PTR_VERTS] >> 2;
-  const len = s.verts_len();
-  return f32View.subarray(ptr, ptr + len);
+  return { v: f32View.subarray(ptr, ptr + s.verts_len()), ends: [0, 1, 2, 3].map((i) => s.seg_end(i)) };
 }

@@ -20,6 +20,6 @@ every screen must look like it. Golden screenshots come from that build (tools/s
        knights, level drawing) drawing everything through gfx. Rust only simulates. Pixel-compare against golden.
 2. [x] Rust physics additions + bosses.ts + cutscenes.ts (three from npm, pinned 0.159). Boss levels 10/20/30/40,
        and our boss bots merged into tests/solve.ts (129 checks green).
-3. [ ] Move world drawing into render.rs (segments). Pixel-compare against step 1.
+3. [x] Move world drawing into render.rs (segments). Pixel-compare against step 1.
 4. [ ] Preview page + shot script for Vite (the query options of tools/preview.html).
 5. [ ] Docs (CLAUDE.md, README), `git merge -s ours sanga-descent`, delete this file.

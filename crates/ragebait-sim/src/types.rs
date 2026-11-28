@@ -15,9 +15,10 @@ pub const MAX_FALL: f64 = 28.0;
 pub const COYOTE: f64 = 0.08;
 pub const BUFFER: f64 = 0.12;
 pub const PW: f64 = 0.8;
+#[cfg(test)] // the knight's height comes from TS; only the tests need it
 pub const PH: f64 = 0.9;
 
-pub const PLAYER_STRIDE: usize = 17;
+pub const PLAYER_STRIDE: usize = 18;
 pub const P_X: usize = 0;
 pub const P_Y: usize = 1;
 pub const P_W: usize = 2;
@@ -35,6 +36,7 @@ pub const P_FLAGS: usize = 13;
 pub const P_GROUND_IDX: usize = 14;
 pub const P_ON_P_IDX: usize = 15;
 pub const P_DJ: usize = 16; // the feather: seconds of double jump left (TS counts it down)
+pub const P_HURT: usize = 17; // blinking after a hit (drawing only)
 
 pub const PF_GROUNDED: u32 = 1 << 0;
 pub const PF_JUMPING: u32 = 1 << 1;
@@ -44,8 +46,9 @@ pub const PF_DEAD: u32 = 1 << 4;
 pub const PF_DONE: u32 = 1 << 5;
 pub const PF_TAUT: u32 = 1 << 6;
 pub const PF_AIR_JUMP: u32 = 1 << 7; // the feather's jump is still unused
+pub const PF_PARRY: u32 = 1 << 8; // carrying the sword (drawing only)
 
-pub const BLOCK_STRIDE: usize = 18;
+pub const BLOCK_STRIDE: usize = 20;
 pub const B_X: usize = 0;
 pub const B_Y: usize = 1;
 pub const B_W: usize = 2;
@@ -64,6 +67,8 @@ pub const B_ARMED: usize = 14;
 pub const B_FALL: usize = 15;
 pub const B_FLAGS: usize = 16;
 pub const B_LINK: usize = 17;
+pub const B_AX: usize = 18; // how far the block moved since it was first drawn (its texture rides along), VW units
+pub const B_AY: usize = 19;
 
 pub const BF_SOLID: u32 = 1 << 0;
 pub const BF_HIDDEN: u32 = 1 << 1;
