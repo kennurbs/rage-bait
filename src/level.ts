@@ -70,6 +70,8 @@ export interface LevelEnv {
 }
 
 export const GAME_OVER_GRACE = 0.4; // seconds the GAME OVER screen ignores retry presses
+export const QTE_GRACE = 0.35; // seconds a sequence QTE ignores held/stray keys before accepting input
+export const GUIDE_GRACE = 0.25; // seconds a boss guide ignores confirm presses after opening
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)];
 export const overlap = (a: Rect, b: Rect): boolean =>
@@ -111,6 +113,7 @@ export class Level {
   cine: Obj | null = null;
   // a boss run lost on its last life: the GAME OVER screen, up until you retry (game.restart)
   gameOver: { t: number; line: string } | null = null;
+  guide: { bossId: string; name: string; t: number; first: boolean } | null = null;
   qte: Obj | null = null;
   qteFx: Obj | null = null;
   beam: Obj | null = null;
@@ -390,9 +393,10 @@ export class Level {
   // speed meanwhile; the knight can't move or be hurt.
   startQte(o: Obj): void {
     const { ctl, pressed } = this.env;
+    const grace = o.grace !== undefined ? o.grace : o.mash ? 0 : QTE_GRACE;
     pressed[0].delete('jump');
     this.qte = {
-      keys: o.keys || null, mash: o.mash || 0, i: 0, n: 0, t: 0, time: o.time, slow: o.slow === undefined ? 0.12 : o.slow,
+      keys: o.keys || null, mash: o.mash || 0, i: 0, n: 0, t: -grace, time: o.time, slow: o.slow === undefined ? 0.12 : o.slow,
       label: o.label || '', onWin: o.onWin, onFail: o.onFail, prev: { left: ctl[0].left, right: ctl[0].right },
     };
     sfx.reveal();
@@ -407,6 +411,7 @@ export class Level {
     }
     q.prev = { left: c.left, right: c.right };
     q.t += dt;
+    if (q.t < 0) return;
     let res: string | null = null;
     for (const k of keys) {
       if (q.mash) {
@@ -447,6 +452,20 @@ export class Level {
     if (c.s.end) c.s.end();
     this.env.pressed[0].delete('jump');
     if (c.then) c.then();
+  }
+  openGuide(first = false): boolean {
+    const b = this.bosses.find((q) => !q.dead) || this.bosses[0];
+    if (!b) return false;
+    this.guide = { bossId: b.id, name: b.name, t: 0, first };
+    this.env.pressed[0].delete('jump');
+    if (!first) sfx.click();
+    return true;
+  }
+  closeGuide(): void {
+    if (!this.guide) return;
+    this.guide = null;
+    this.env.pressed[0].delete('jump');
+    sfx.click();
   }
   fx(x: number, y: number, color: string, n?: number, speed?: number): void {
     burst(x, y, color, n, speed);
@@ -584,6 +603,12 @@ export class Level {
       else pressed[0].delete('jump');
       return;
     }
+    if (this.guide) {
+      this.guide.t += dt;
+      if (this.guide.t > GUIDE_GRACE && pressed[0].has('jump')) this.closeGuide();
+      else pressed[0].delete('jump');
+      return;
+    }
     if (this.gameOver) {
       // RETRY: jump (keys, touch, a pad's A). A grace first, so a jump mashed during the death doesn't skip it
       const g = this.gameOver;
@@ -715,7 +740,7 @@ export class Level {
 
   kill(p: Player | null = this.active()[0] || null, cause = 'restart', src: Obj | null = null): void {
     const { save, admin, game } = this.env;
-    if (this.over || !p || this.cine) return;
+    if (this.over || !p || this.cine || this.guide) return;
     if (admin.god && cause !== 'fell' && cause !== 'restart') return;
     let runLost = false;
     if (this.lives > 0 && cause !== 'restart') { // a boss fight: a hit costs a life (or the sword), the last one ends the run

@@ -127,7 +127,7 @@ function regrow(L, blk, sec = 4) {
 // the intro plays on a knight's first visit only; later attempts open straight into the fight
 function opening(L, b, scene, fight) {
   L.atStart(() => {
-    if (L.firstVisit(b.id)) L.playCine(scene, () => { L.markSeen(b.id); fight(true); });
+    if (L.firstVisit(b.id)) L.playCine(scene, () => { L.markSeen(b.id); fight(true); L.openGuide(true); });
     else fight(false);
   });
 }
@@ -160,6 +160,12 @@ lines('warden', 'Warden', {
   'warden:lob': ['lobbed halberd', ['it throws overhand too.', 'the halberd came down on your scaffold.']],
 });
 B.warden = {
+  guide: {
+    stun: ['Bait its CHARGE into a wall to daze it.', 'Sword parry or falling rubble dazes too.'],
+    strike: ['Walk into it when dazed to start STRIKE.', 'Press the shown arrows (← ↑ →) in order.'],
+    dodge: ['Jump spikes & sweeps. Mash ↑ if grabbed.', 'Sparkling pickups help; dull ones trap.'],
+    icons: ['heart', 'sword', 'boots', 'feather'],
+  },
   build(L) {
     L.spawn(3.2, 15);
     L.block(0, 15, 32, 3); L.block(0, 0, 32, 2);
@@ -626,6 +632,12 @@ lines('undertaker', 'Undertaker', {
   'undertaker:scythe': ['scythe', ['eyes beside you in the dark: move.', 'reaped.', 'it appeared next to you. that is the move.']],
 });
 B.undertaker = {
+  guide: {
+    stun: ['Jump ON a glowing Soul Orb to bounce it.', 'Or parry its phase-3 scythe with a sword.'],
+    strike: ['Touch the stunned lich to start BANISH.', 'Press the shown arrows (← ↑ →) in order.'],
+    dodge: ['Ghost body is safe. Dodge skulls & cracks.', 'Grab sparkling candles; dull items trap.'],
+    icons: ['heart', 'candle', 'sword', 'feather'],
+  },
   build(L) {
     L.spawn(2.6, 15);
     L.block(0, 15, 32, 3); L.block(0, 0, 32, 2); L.block(0, 2, 1, 13); L.block(31, 2, 1, 13);
@@ -1000,6 +1012,12 @@ lines('gnasher', 'Gnasher', {
 const ANCHORS = [{ x: 7, y: 8.4, w: 3, h: 0.8 }, { x: 22, y: 8.4, w: 3, h: 0.8 }];
 B.gnasher = {
   anchors: ANCHORS,
+  guide: {
+    stun: ['Hide behind a spiked anchor on its LUNGE.', 'Or mash ↑ if swallowed to make it choke.'],
+    strike: ['Touch its stunned head to RIP IT OUT.', 'Press the shown arrows (← ↑ →) in order.'],
+    dodge: ['Jump rolling saws & fight the pull wind.', 'Sparkling pickups help; dull ones trap.'],
+    icons: ['heart', 'sword', 'boots', 'feather'],
+  },
   build(L) {
     L.spawn(1.2, 15);
     L.block(0, 15, 32, 3); L.block(0, 0, 32, 3);
@@ -1328,6 +1346,12 @@ lines('mimicBoss', 'Mimic', {
 const PITS = [[9, 11], [21, 23]];
 B.mimicBoss = {
   pits: PITS,
+  guide: {
+    stun: ['Phase 1: bait it into a lava pit to stun.', 'Phase 2+: grab THE LAZER & press ↓.'],
+    strike: ['Phase 1: touch stunned chest to SLAM IT.', 'Press shown arrows; Phase 2+ uses LAZER.'],
+    dodge: ['Mash ↑ if eaten. Dodge coins & hot lava.', 'Sparkling pickups help; dull ones bite!'],
+    icons: ['heart', 'laser', 'sword', 'feather'],
+  },
   build(L) {
     L.spawn(13, 15);
     L.block(0, 15, 9, 3, { edge: true }); L.block(11, 15, 10, 3, { edge: true }); L.block(23, 15, 9, 3, { edge: true });

@@ -5,7 +5,7 @@ import { AREAS, areaOf, art, FX_DATA, sawFrames } from './art';
 import { C, P, SKINS, STRIKES, TILE, VH, VW } from './constants';
 import { type Gfx, PX } from './gfx';
 import { LEVELS } from './helpers';
-import type { Level, Obj } from './level';
+import { GUIDE_GRACE, type Level, type Obj } from './level';
 import { dkey } from './save';
 import { buildWorldVerts } from './sim/bridge';
 import type { AdminState, Door, Player, SaveData, Saw } from './types';
@@ -103,9 +103,9 @@ const QTE_GLYPH: Record<string, string> = { left: '←', right: '→', jump: '�
 function drawQte(L: Level): void {
   const q = L.qte;
   if (q) {
-    const left = Math.max(0, 1 - q.t / q.time), cy = 150;
+    const ready = q.t >= 0, left = clamp(1 - q.t / q.time, 0, 1), cy = 150;
     G.fill(0, cy - 74, VW, 156, 'rgba(10,8,12,0.72)');
-    const pulse = ui.save.calm ? 0 : Math.floor(q.t * 8) % 2;
+    const pulse = ui.save.calm || !ready ? 0 : Math.floor(q.t * 8) % 2;
     text(q.label, VW / 2, cy - 44, 36, pulse ? '#ffe27a' : C.portal, 'center', null, '#2a0a0a');
     if (q.mash) {
       panel(VW / 2 - 34, cy - 18, 68, 60, true);
@@ -115,8 +115,8 @@ function drawQte(L: Level): void {
       const n = q.keys.length, w = 60, gap = 14, x0 = VW / 2 - (n * w + (n - 1) * gap) / 2;
       q.keys.forEach((k: string, i: number) => {
         const x = x0 + i * (w + gap), done = i < q.i;
-        panel(x, cy - 18, w, 56, i === q.i, done);
-        text(QTE_GLYPH[k], x + w / 2, cy + 10, 32, done ? C.dim : C.text);
+        panel(x, cy - 18, w, 56, ready && i === q.i, done);
+        text(QTE_GLYPH[k], x + w / 2, cy + 10, 32, done || !ready ? C.dim : C.text);
       });
     }
     R(VW / 2 - 200, cy + 76, 400, 6, '#0c080c'); R(VW / 2 - 198, cy + 78, sn(396 * left), 2, left < 0.3 ? C.danger : C.portal);
@@ -252,7 +252,13 @@ export const D = {
 };
 export type DrawKit = typeof D;
 // the boss art (bosses.ts registers it, so this module doesn't import the bosses)
-export const BOSS_ART: Record<string, { draw(b: Obj, L: Level, t: number, D: DrawKit): void; lit?(b: Obj, L: Level, t: number, D: DrawKit): void }> = {};
+export interface BossGuide {
+  stun: readonly [string, string];
+  strike: readonly [string, string];
+  dodge: readonly [string, string];
+  icons: readonly string[];
+}
+export const BOSS_ART: Record<string, { draw(b: Obj, L: Level, t: number, D: DrawKit): void; lit?(b: Obj, L: Level, t: number, D: DrawKit): void; guide?: BossGuide }> = {};
 function drawBoss(b: Obj, L: Level, t: number): void {
   if (b.dead) return;
   const a = BOSS_ART[b.id];
@@ -326,6 +332,47 @@ function drawGameOver(L: Level): void {
   const hint = ui.padCount() ? 'A retry · start levels' : ui.touchShown() ? 'tap RETRY · ESC levels' : 'SPACE / ENTER retry · ESC levels';
   text(hint, VW / 2, r.y + r.h + 32, 13, C.dim, 'center', null, '#0a080c');
   G.alpha = 1;
+}
+
+// ---- boss mechanics preview (shown once on first visit, reopened anytime via GUIDE [H])
+export const GUIDE_BTN = { x: VW - 154, y: VH - 26, w: 148, h: 24 };
+export const GUIDE_OK_BTN = { x: VW / 2 - 110, y: 394, w: 220, h: 44 };
+function drawGuide(L: Level): void {
+  const g = L.guide!, info = BOSS_ART[g.bossId]?.guide;
+  G.fill(0, 0, VW, VH, 'rgba(10,8,12,0.82)');
+  panel(50, 36, 860, 464);
+  text(g.name, VW / 2, 74, 32, C.portal, 'center', null, '#2a0a0a');
+  text('HOW TO FIGHT · 5 LIVES · 3 PHASES', VW / 2, 114, 16, C.dim);
+  R(82, 132, 796, PX, '#4a4352');
+  if (info) {
+    panel(78, 150, 128, 34, true);
+    text('1. STUN', 142, 167, 15, C.portal);
+    text(info.stun[0], 222, 158, 16, C.text, 'left');
+    text(info.stun[1], 222, 186, 16, C.dim, 'left');
+
+    panel(78, 224, 128, 34);
+    text('2. HIT', 142, 241, 15, C.flag);
+    ['←', '↑', '→'].forEach((k, i) => {
+      const kx = 84 + i * 40;
+      panel(kx, 266, 34, 28, i === 0);
+      text(k, kx + 17, 280, 14, C.text);
+    });
+    text(info.strike[0], 222, 234, 16, C.text, 'left');
+    text(info.strike[1], 222, 262, 16, C.dim, 'left');
+
+    panel(78, 304, 128, 34);
+    text('3. DODGE', 142, 321, 15, C.danger);
+    info.icons.forEach((ic, i) => drawIcon(ic, 96 + i * 28, 356));
+    R(106, 346, PX, PX, '#fff0a0');
+    text(info.dodge[0], 222, 314, 16, C.text, 'left');
+    text(info.dodge[1], 222, 342, 16, C.dim, 'left');
+  }
+  R(82, 380, 796, PX, '#4a4352');
+  const ok = GUIDE_OK_BTN, ready = g.t > GUIDE_GRACE;
+  panel(ok.x, ok.y, ok.w, ok.h, ready);
+  text(g.first ? 'FIGHT' : 'RESUME', ok.x + ok.w / 2, ok.y + ok.h / 2, 16, ready ? C.portal : C.dim);
+  const hint = ui.padCount() ? 'A continue · H guide anytime' : ui.touchShown() ? 'tap FIGHT to continue · tap GUIDE anytime' : 'SPACE / ENTER continue · H guide anytime';
+  text(hint, VW / 2, 466, 13, C.dim);
 }
 
 // ---- the level
@@ -425,8 +472,16 @@ export function drawLevel(L: Level): void {
     G.alpha = a; text(m.text, VW / 2, L.qte ? VH - 60 : barH + 60, 26, C.danger, 'center', null, '#0a080c'); G.alpha = 1;
   }
   G.fill(0, VH - 28, VW, 28, 'rgba(10,8,12,0.8)');
-  const hint = ui.padCount() ? 'stick move · A jump · Y restart · start levels' : ui.touchShown() && !two ? '◀ ▶ move · ▲ jump · R restart · ESC levels' : `${two ? 'P1 A D W · P2 ← → ↑' : '← → move · space jump'} · R restart · esc levels · M mute`;
-  text(hint, VW / 2, VH - 14, 12, 'rgba(232,220,192,0.7)');
+  const hint = ui.padCount() ? 'stick move · A jump · Y restart · start levels' : ui.touchShown() && !two ? '◀ ▶ move · ▲ jump · R restart · ESC levels' : boss && !two ? '← → move · space jump · R restart · esc levels' : `${two ? 'P1 A D W · P2 ← → ↑' : '← → move · space jump'} · R restart · esc levels · M mute`;
+  if (boss && !two) {
+    text(hint, 14, VH - 14, 12, 'rgba(232,220,192,0.7)', 'left');
+    R(GUIDE_BTN.x, GUIDE_BTN.y, GUIDE_BTN.w, GUIDE_BTN.h, '#2a2430');
+    R(GUIDE_BTN.x, GUIDE_BTN.y, GUIDE_BTN.w, PX, '#6d6578');
+    text('GUIDE [H]', GUIDE_BTN.x + GUIDE_BTN.w / 2, GUIDE_BTN.y + GUIDE_BTN.h / 2, 12, C.portal);
+  } else {
+    text(hint, VW / 2, VH - 14, 12, 'rgba(232,220,192,0.7)');
+  }
   const tags = [admin.unlock && 'N skip', admin.god && 'GOD', admin.speed !== 1 && `${admin.speed}x`].filter(Boolean);
   if (tags.length) text(`ADMIN: ${tags.join(' · ')}`, VW - 10, barH + 16, 12, C.danger, 'right');
+  if (L.guide) drawGuide(L);
 }

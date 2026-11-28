@@ -1889,6 +1889,7 @@ const run = ([onlyCourse, onlyLevel]) => {
     const k = R.keys; let st = {}, deaths = 0;
     for (let n = 0; n < 120 * 600; n++) {   // bosses take minutes (intros and retries included)
       const L = R.game.level;
+      if (L.guide) { L.closeGuide(); continue; }
       // a boss is played like a player would: lose a run (5 lives), and go again from phase 1 (a new seed), up to 8 runs
       if (L.over && L.bosses.length && ++deaths < 8) { R.game.restart(); st = {}; continue; }
       if (L.over) return `DEAD at px=${L.px.toFixed(2)} py=${L.py.toFixed(2)}`;
@@ -2046,7 +2047,7 @@ const run = ([onlyCourse, onlyLevel]) => {
       for (const i of [9, 19, 29, 39]) {
         R.load(i, 'single'); let L = R.game.level, b = L.bosses[0];
         chk('boss', b && b.phase === 1 && b.hp === 6 && b.perPhase === 2, `level ${i + 1}: no boss at phase 1 with 6 hp`);
-        chk('boss', !L.cine, `level ${i + 1}: the intro played again for a knight who has seen it`);
+        chk('boss', !L.cine && !L.guide, `level ${i + 1}: the intro or guide played again for a knight who has seen it`);
         chk('boss', L.lives === 5, `level ${i + 1}: started with ${L.lives} lives`);
         b.hidden = false; L.hitBoss(b); b.inv = 0; b.hidden = false; L.hitBoss(b);
         chk('boss', b.phase === 2 && b.hp === 4, `level ${i + 1}: two hits should start phase 2 (phase ${b.phase}, hp ${b.hp})`);
@@ -2079,21 +2080,36 @@ const run = ([onlyCourse, onlyLevel]) => {
         for (let n = 0; n < 120 * 8; n++) L.pickup('heart', 99, 99, { life: 1 }) && L.step(R.STEP);
         chk('pickup', L.pickups.length < 200, 'pickups with a life never faded'); }
       for (const k of Object.keys(R.bosses.lines)) chk('boss', R.bosses.lines[k].length > 0, `no death lines for ${k}`);
-      // a first visit plays the intro; jump skips it after half a second, and the fight starts
+      // a first visit plays the intro; jump skips it after half a second, opens the guide once, and H toggles it
       { const seen = R.save.seen; R.save.seen = {};
         R.load(9, 'single'); const L = R.game.level, b = L.bosses[0];
         chk('cine', !!L.cine && b.state === 'wait', 'the Warden intro did not play on a first visit');
         L.kill(); chk('cine', !L.over, 'a knight died during a cutscene');
         R.step(70); R.pressed.add('jump'); R.step(2);
         chk('cine', !L.cine && b.state !== 'wait' && R.save.seen.warden, 'skipping the intro did not start the fight');
+        chk('guide', !!L.guide && L.guide.bossId === 'warden' && L.guide.first, 'first visit did not open the boss guide');
+        const t0 = L.t; R.step(10); L.kill(); R.draw();
+        chk('guide', L.t === t0 && !L.over, 'the boss guide did not freeze the fight');
+        R.step(30); R.pressed.add('jump'); R.step(2);
+        chk('guide', !L.guide, 'jump did not dismiss the boss guide');
+        R.key('KeyH'); chk('guide', !!L.guide && !L.guide.first, 'H did not reopen the boss guide');
+        R.key('KeyH'); chk('guide', !L.guide, 'H did not close the boss guide');
+        for (const id of ['warden', 'undertaker', 'gnasher', 'mimicBoss']) {
+          chk('guide', !!R.bosses[id].guide, `missing guide metadata for ${id}`);
+          L.guide = { bossId: id, name: id, t: 1, first: false }; R.draw();
+        }
+        L.guide = null;
         R.save.seen = seen; }
-      // quick-time events: the right keys in order win, a wrong key fails, mashing escapes
+      // quick-time events: grace ignores held/wrong keys, then right keys in order win, wrong key fails, mashing escapes
       { R.load(0, 'single'); const L = R.game.level; let res = null;
         L.startQte({ keys: ['left', 'jump', 'right'], time: 1, onWin: () => (res = 'win'), onFail: () => (res = 'fail') });
+        R.keys.right = true; R.step(2); R.pressed.add('jump'); R.step(46);   // wrong/held keys during 0.35s grace ignored
+        chk('qte', res === null && !!L.qte && L.qte.i === 0 && L.qte.t >= 0, `QTE grace did not ignore held/early keys (res=${res})`);
+        R.keys.right = false; R.step(1);
         R.keys.left = true; R.step(1); R.keys.left = false; R.pressed.add('jump'); R.step(1); R.keys.right = true; R.step(1); R.keys.right = false;
         chk('qte', res === 'win' && !L.qte, `a correct sequence gave ${res}`);
         res = null; L.startQte({ keys: ['left', 'right'], time: 1, onWin: () => (res = 'win'), onFail: () => (res = 'fail') });
-        R.keys.right = true; R.step(1); R.keys.right = false;
+        R.step(45); R.keys.right = true; R.step(1); R.keys.right = false;
         chk('qte', res === 'fail', `a wrong key gave ${res}`);
         res = null; L.startQte({ mash: 4, time: 1, onWin: () => (res = 'win'), onFail: () => (res = 'fail') });
         for (let n = 0; n < 4; n++) { R.pressed.add('jump'); R.step(1); }
