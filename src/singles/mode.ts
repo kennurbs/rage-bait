@@ -1,5 +1,5 @@
 import { registerMode } from '../helpers';
-import type { LevelBuild, LevelRuntime, ModeApi } from '../types';
+import type { LevelBuild } from '../types';
 
 const loaders = import.meta.glob<{ default: LevelBuild }>('./levels/*.ts');
 
@@ -7,7 +7,7 @@ export function registerSinglesMode(): void {
   registerMode({
     id: 'single',
     name: 'SINGLE PLAYER',
-    sub: 'just you vs. the level',
+    sub: 'you vs. the level',
     players: 1,
     hint: '←/→ or A/D move · SPACE / ↑ / W jump',
     endSub: 'for real this time.',
@@ -54,31 +54,5 @@ export function registerSinglesMode(): void {
       ['39-crumble-tower.ts', 'Crumble Tower'],
       ['40-final-exam.ts', 'Final Exam'],
     ],
-
-    onDoor(L: LevelRuntime): void {
-      L.win();
-    },
-
-    onKill(L: LevelRuntime, _p, api: ModeApi): void {
-      api.game.message = { text: api.pick(api.DEATH_LINES), t: 0 };
-      L.wait(0.75, () => api.game.restart());
-    },
-
-    onWin(L: LevelRuntime, api: ModeApi): void {
-      L.wait(1.0, () => api.game.next());
-    },
-
-    drawPreview(ctx: CanvasRenderingContext2D, cx: number, rY: number, t: number, api: ModeApi): void {
-      const { TILE, P, drawPlayer } = api;
-      const bob = Math.abs(Math.sin(t * 3)) * 0.5;
-      const ay = rY + 105;
-      const py = ay / TILE;
-      ctx.save();
-      ctx.translate(cx, ay);
-      ctx.scale(1.6, 1.6);
-      ctx.translate(-cx, -ay);
-      drawPlayer(ctx, { idx: 0, x: cx / TILE - 0.4, y: py - P.h - bob, w: P.w, h: P.h, sx: 1, sy: 1, face: 1 }, { g: 1, invert: false });
-      ctx.restore();
-    },
   });
 }

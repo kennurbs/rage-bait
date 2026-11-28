@@ -1734,19 +1734,19 @@ try {
       dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
       const backOk = R.game.state === 'title';
 
-      // Darkness clip on level 29 (Lights Out): text at x=30.5 outside circle around spawn must have alpha 0
+      // Darkness on level 29 (Lights Out): the level text at x=30.5, outside the light around the knight, must be
+      // covered by the dark (#05050e). One frame is drawn, then read back from the 480x270 WebGL canvas.
       await R.load(28, 'single');
       R.step(Math.ceil(120 * 2.2));
       const darkActive = R.game.level!.dark > 0;
-      await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-      const hud = document.getElementById('hud') as HTMLCanvasElement;
-      const ctx = hud.getContext('2d')!;
-      const sx = Math.round((30.62 * 30 / 960) * hud.width);
-      const sy = Math.round((14.65 * 30 / 540) * hud.height);
-      const patch = ctx.getImageData(Math.max(0, sx - 6), Math.max(0, sy - 6), 12, 12).data;
-      let maxA = 0;
-      for (let i = 3; i < patch.length; i += 4) if (patch[i] > maxA) maxA = patch[i];
-      return { strikeOk, adminOk: inAdmin && unlockOk && backOk, darkOk: darkActive && maxA === 0 };
+      R.draw();
+      const gl = R.gfx.gl as WebGL2RenderingContext;
+      const sx = Math.round((30.62 * 30) / 2), sy = Math.round((14.65 * 30) / 2);
+      const patch = new Uint8Array(12 * 12 * 4);
+      gl.readPixels(sx - 6, 270 - sy - 6, 12, 12, gl.RGBA, gl.UNSIGNED_BYTE, patch);
+      let lit = 0;
+      for (let i = 0; i < patch.length; i += 4) if (Math.abs(patch[i] - 5) > 3 || Math.abs(patch[i + 1] - 5) > 3 || Math.abs(patch[i + 2] - 14) > 3) lit++;
+      return { strikeOk, adminOk: inAdmin && unlockOk && backOk, darkOk: darkActive && lit === 0 };
     });
     res.push(
       uiCheck.strikeOk && uiCheck.adminOk && uiCheck.darkOk

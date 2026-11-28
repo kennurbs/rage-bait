@@ -1,9 +1,6 @@
 import { registerMode } from '../helpers';
-import { multiMode } from '../multi/mode';
-import type { LevelBuild, LevelRuntime, ModeApi, Player } from '../types';
+import type { LevelBuild } from '../types';
 
-const ROPE = 4.2; // chain length in tiles (special mode)
-const CHAIN_LINES = ['you dragged them, didn\'t you', 'til death do you part. so, now.', 'dead weight.'];
 const loaders = import.meta.glob<{ default: LevelBuild }>('./levels/*.ts');
 
 export function registerSpecialMode(): void {
@@ -11,11 +8,9 @@ export function registerSpecialMode(): void {
     id: 'special',
     name: 'SPECIAL',
     label: 'SPECIAL (CHAINED)',
-    sub: '2 players · trust us',
+    sub: '2P · trust us',
     players: 2,
     chained: true,
-    rope: ROPE,
-    strikes: multiMode.strikes,
     hint: 'P1: A/D move, W jump   ·   P2: ←/→ move, ↑ jump',
     endSub: 'and you are STILL chained together.',
     loaders,
@@ -61,37 +56,5 @@ export function registerSpecialMode(): void {
       ['39-rising-tether.ts', 'Rising Tether'],
       ['40-bound-forever.ts', 'Bound Forever'],
     ],
-
-    onStart(L: LevelRuntime): void {
-      if (L.idx === 0) L.banner = { text: 'SURPRISE!', sub: "you're chained together. good luck.", t: 0, life: 2.4 };
-    },
-
-    onDoor(L: LevelRuntime): void {
-      L.win();
-    },
-
-    onKill(L: LevelRuntime, p: Player, api: ModeApi): void {
-      multiMode.onKill(L, p, api, CHAIN_LINES);
-    },
-
-    onWin: multiMode.onWin,
-    drawHud: multiMode.drawHud,
-
-    drawPreview(ctx: CanvasRenderingContext2D, cx: number, rY: number, t: number, api: ModeApi): void {
-      const { C, text } = api;
-      const wob = Math.sin(t * 5) * 0.12;
-      ctx.save();
-      ctx.translate(cx, rY + 85);
-      ctx.rotate(wob);
-      text('?', 0, 0, 96, C.portal);
-      ctx.restore();
-      for (let k = 0; k < 5; k++) {
-        const a = t * 1.5 + k * 1.256;
-        ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 6 + k);
-        ctx.fillStyle = k % 2 ? C.player : C.spike;
-        ctx.fillRect(cx + Math.cos(a) * 70 - 2, rY + 85 + Math.sin(a) * 40 - 2, 4, 4);
-      }
-      ctx.globalAlpha = 1;
-    },
   });
 }

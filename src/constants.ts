@@ -7,7 +7,10 @@ export const VW = COLS * TILE;
 export const VH = ROWS * TILE;
 export const STEP = 1 / 120;
 export const EPS = 1e-4;
-export const DEFAULT_ROPE = 4.2;
+export const DEFAULT_ROPE = 4.2; // chain length in tiles (special mode)
+export const STRIKES = 3; // deaths in one level (2-player modes) before you get sent back
+export const LIVES = 5; // boss fights: lives per run
+export const MAX_LIVES = 9; // the most hearts can top you up to
 
 export const P: PhysicsConfig = {
   grav: 62,
@@ -23,26 +26,26 @@ export const P: PhysicsConfig = {
   h: 0.9,
 };
 
+// the descent palette: dungeon stone, bone, fire-gold portal light
 export const C: Palette = {
-  bg1: '#14142b',
-  bg2: '#221f45',
-  grid: 'rgba(255,255,255,0.035)',
-  block: '#d9d6ea',
-  blockTop: '#ffffff',
-  blockEdge: '#9f9ac0',
-  spike: '#ffd23f',
-  player: '#ff4f8b',
-  playerDark: '#c2245c',
-  eye: '#14142b',
-  portal: '#3ee6d4',
-  danger: '#ff3b5c',
-  text: '#e8e6f0',
-  dim: 'rgba(232,230,240,0.32)',
-  pad: '#a77bff',
-  flag: '#5cff8f',
-  saw: '#c9c9d6',
-  crate: '#c98b4a',
-  crateDark: '#8a5a2b',
+  bg1: '#16121c',
+  bg2: '#221b2a',
+  block: '#4a4352',
+  blockTop: '#6d6578',
+  blockEdge: '#6b6b78',
+  spike: '#d8ccb0',
+  player: '#c83a4a',
+  playerDark: '#7a1c2e',
+  eye: '#0c080c',
+  portal: '#ffae35',
+  danger: '#e0453a',
+  text: '#e8dcc0',
+  dim: 'rgba(232,220,192,0.4)',
+  pad: '#9a48ec',
+  flag: '#5cc83a',
+  saw: '#a8754f',
+  crate: '#8a5a2b',
+  crateDark: '#4a2e1a',
 };
 
 export const LINK: Record<LinkColor, string> = {
@@ -53,34 +56,10 @@ export const LINK: Record<LinkColor, string> = {
   blue: '#4fb6ff',
 };
 
-export const FONT = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
-
 export const SKINS: readonly Skin[] = [
-  { main: '#ff4f8b', dark: '#c2245c', name: 'PINK' },
-  { main: '#4fb6ff', dark: '#1f6fb5', name: 'BLUE' },
+  { main: '#c83a4a', dark: '#7a1c2e', hi: '#e8707a', plume: '#ffd23f', name: 'RED' },
+  { main: '#3a7ac8', dark: '#1c3e7a', hi: '#70a8e8', plume: '#ff8a2a', name: 'BLUE' },
 ];
-
-export const DEATH_LINES = [
-  'skill issue',
-  'did you even look?',
-  'the floor was lava. sort of.',
-  'classic.',
-  'that was on purpose, right?',
-  'again!',
-  'we saw that.',
-  'so close. not really.',
-  'have you tried not dying?',
-  'trust no tile.',
-  'muscle memory: 0',
-  'press R to cope',
-  'ouch.',
-  'the level says hi.',
-  'bold strategy.',
-  'noted for the highlight reel.',
-  'that one was mean, sorry. (not sorry)',
-  'gravity: 1, you: 0',
-  'certified rage moment',
-] as const;
 
 export function colorToRgbaU32(hex: string): number {
   if (!hex || hex[0] !== '#') return 0xffffffff;

@@ -25,6 +25,7 @@ pub struct SimEngine {
     pub g: f64,
     pub over: bool,
     pub won: bool,
+    pub wind: f64,
 }
 
 impl Default for SimEngine {
@@ -70,6 +71,7 @@ impl SimEngine {
             g: 1.0,
             over: false,
             won: false,
+            wind: 0.0,
         };
         eng.sync_ptrs();
         eng
@@ -288,7 +290,7 @@ impl SimEngine {
             .burst(cx as f32, cy as f32, 0x3ee6_d4ff, 12, 5.0);
     }
 
-    fn emit_kill(&mut self, p_idx: usize, cause: i32, god: bool) {
+    fn emit_kill(&mut self, p_idx: usize, cause: i32, god: bool, src: usize) {
         if self.over {
             return;
         }
@@ -296,7 +298,7 @@ impl SimEngine {
             return;
         }
         self.over = true;
-        self.push_event(EVT_KILL, p_idx as i32, cause, 0.0, 0.0);
+        self.push_event(EVT_KILL, p_idx as i32, cause, if src == usize::MAX { -1.0 } else { src as f64 }, 0.0);
     }
 
     pub fn step_buttons(&mut self, dt: f64) {
@@ -374,13 +376,19 @@ impl SimEngine {
         god: bool,
         over_in: bool,
         won_in: bool,
+        wind: f64,
+        hold_players: bool,
     ) {
         self.events.clear();
+        self.wind = wind;
         self.g = g;
         self.over = over_in;
         self.won = won_in;
 
         self.step_world(dt, t, god);
+        if hold_players {
+            return;
+        }
 
         if !self.over && !self.won {
             let n_players = self.num_players();
@@ -505,7 +513,7 @@ impl SimEngine {
                 }
                 if self.block_flag(i, BF_SPIKY) {
                     if let Some(tp) = toucher {
-                        self.emit_kill(tp, CAUSE_MIMIC, god);
+                        self.emit_kill(tp, CAUSE_MIMIC, god, i);
                     }
                 }
                 if armed != 0.0 && t - armed > 1.75 {
@@ -647,7 +655,7 @@ impl SimEngine {
                 let pr_after = self.player_rect(i);
                 for k in 0..n_blocks {
                     if k != b_idx && self.block_solid(k) && overlap(pr_after, self.block_rect(k)) {
-                        self.emit_kill(i, CAUSE_CRUSHED, god);
+                        self.emit_kill(i, CAUSE_CRUSHED, god, b_idx);
                         break;
                     }
                 }
@@ -778,7 +786,13 @@ impl SimEngine {
         let hang = self.p_get(p_idx, P_HANG) - dt;
         self.p_set(p_idx, P_HANG, hang);
 
-        if buf > 0.0 && (coy > 0.0 || hang > 0.0) {
+        let air = !(coy > 0.0 || hang > 0.0) && self.p_get(p_idx, P_DJ) > 0.0 && self.player_flag(p_idx, PF_AIR_JUMP);
+        if buf > 0.0 && (coy > 0.0 || hang > 0.0 || air) {
+            if air {
+                self.set_player_flag(p_idx, PF_AIR_JUMP, false);
+                let pr = self.player_rect(p_idx);
+                self.particles.burst((pr.x + pr.w * 0.5) as f32, (pr.y + pr.h) as f32, 0xe8dc_c0ff, 10, 4.0);
+            }
             self.p_set(p_idx, P_VY, -JUMP * g);
             self.p_set(p_idx, P_BUF, 0.0);
             self.p_set(p_idx, P_COY, 0.0);
@@ -830,7 +844,7 @@ impl SimEngine {
 
         // Horizontal
         let vx = self.p_get(p_idx, P_VX);
-        self.p_add(p_idx, P_X, vx * dt);
+        self.p_add(p_idx, P_X, (vx + self.wind) * dt);
         let n_blocks = self.num_blocks();
         for i in 0..n_blocks {
             if !self.block_solid(i) {
@@ -979,7 +993,7 @@ impl SimEngine {
             let sflags = self.spike_flags(i);
             let sout = self.spikes[i * SPIKE_STRIDE + S_OUT];
             if (sflags & SF_FAKE) == 0 && sout > 0.6 && overlap(pr, self.spike_box(i)) {
-                self.emit_kill(p_idx, CAUSE_SPIKES, god);
+                self.emit_kill(p_idx, CAUSE_SPIKES, god, i);
                 if self.over {
                     return;
                 }
@@ -995,7 +1009,7 @@ impl SimEngine {
             let cx = clamp(sx, pr.x, pr.x + pr.w);
             let cy = clamp(sy, pr.y, pr.y + pr.h);
             if (sx - cx).hypot(sy - cy) < sr * 0.82 {
-                self.emit_kill(p_idx, CAUSE_SAW, god);
+                self.emit_kill(p_idx, CAUSE_SAW, god, i);
                 if self.over {
                     return;
                 }
@@ -1013,7 +1027,7 @@ impl SimEngine {
                     h: self.lasers[b + L_H],
                 };
                 if overlap(pr, lr) {
-                    self.emit_kill(p_idx, CAUSE_LASER, god);
+                    self.emit_kill(p_idx, CAUSE_LASER, god, i);
                     if self.over {
                         return;
                     }
@@ -1022,7 +1036,7 @@ impl SimEngine {
         }
 
         if pr.y > ROWS + 1.0 || pr.y < -3.0 {
-            self.emit_kill(p_idx, CAUSE_FELL, god);
+            self.emit_kill(p_idx, CAUSE_FELL, god, usize::MAX);
             return;
         }
 

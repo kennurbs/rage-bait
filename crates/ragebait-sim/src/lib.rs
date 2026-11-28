@@ -112,6 +112,8 @@ impl SimWasm {
         god: bool,
         over_in: bool,
         won_in: bool,
+        wind: f64,
+        hold_players: bool,
     ) {
         self.inner.step_sim(
             dt,
@@ -128,6 +130,8 @@ impl SimWasm {
             god,
             over_in,
             won_in,
+            wind,
+            hold_players,
         );
         self.inner.sync_ptrs();
     }
@@ -220,7 +224,7 @@ mod tests {
                 4.2,
                 false,
                 false,
-                false,
+                false, 0.0, false
             );
         }
         assert!(eng.player_flag(0, PF_GROUNDED));
@@ -239,7 +243,7 @@ mod tests {
             4.2,
             false,
             false,
-            false,
+            false, 0.0, false
         );
         assert!(!eng.player_flag(0, PF_GROUNDED));
         assert!(eng.p_get(0, P_VY) < -15.0);
@@ -266,7 +270,7 @@ mod tests {
             4.2,
             false,
             false,
-            false,
+            false, 0.0, false
         );
         assert!(eng.player_flag(0, PF_TAUT));
         assert!(eng.p_get(1, P_HANG) > 0.0);
@@ -307,7 +311,7 @@ mod tests {
                 4.2,
                 false,
                 false,
-                false,
+                false, 0.0, false
             );
         }
         assert!(eng.b_get(1, B_X) > cx0);
@@ -328,24 +332,24 @@ mod tests {
         add_player(&mut eng, 4.22, 15.0 - PH);
         eng.set_player_flag(0, PF_GROUNDED, true);
         eng.step_sim(
-            0.01, 0.1, 0, 0, 1.0, false, false, 1.0, 0.0, false, 4.2, false, false, false,
+            0.01, 0.1, 0, 0, 1.0, false, false, 1.0, 0.0, false, 4.2, false, false, false, 0.0, false
         );
         assert!((eng.b_get(1, B_ARMED) - 0.1).abs() < 1e-9);
         assert!(!eng.block_flag(1, BF_SPIKY));
         // God mode protects against mimic spikes
         eng.step_sim(
-            0.01, 0.4, 0, 0, 1.0, false, false, 1.0, 0.0, false, 4.2, true, false, false,
+            0.01, 0.4, 0, 0, 1.0, false, false, 1.0, 0.0, false, 4.2, true, false, false, 0.0, false
         );
         assert!(eng.block_flag(1, BF_SPIKY));
         assert!(!eng.over);
         // Normal mode kills with CAUSE_MIMIC
         eng.step_sim(
-            0.01, 0.5, 0, 0, 1.0, false, false, 1.0, 0.0, false, 4.2, false, false, false,
+            0.01, 0.5, 0, 0, 1.0, false, false, 1.0, 0.0, false, 4.2, false, false, false, 0.0, false
         );
         assert!(eng.over && has_kill(&eng, CAUSE_MIMIC));
         // Decays after > 1.75s
         eng.step_sim(
-            0.01, 2.0, 0, 0, 1.0, false, false, 1.0, 0.0, false, 4.2, false, false, false,
+            0.01, 2.0, 0, 0, 1.0, false, false, 1.0, 0.0, false, 4.2, false, false, false, 0.0, false
         );
         assert!(eng.block_flag(1, BF_GONE));
     }
@@ -361,7 +365,7 @@ mod tests {
         add_player(&mut eng, 2.5, 15.0 - PH);
         eng.set_player_flag(0, PF_GROUNDED, true);
         eng.step_sim(
-            0.02, 0.02, 0, 0, 1.0, false, false, 1.0, 0.0, false, 4.2, false, false, false,
+            0.02, 0.02, 0, 0, 1.0, false, false, 1.0, 0.0, false, 4.2, false, false, false, 0.0, false
         );
         assert!(eng.over && has_kill(&eng, CAUSE_CRUSHED));
     }
@@ -392,7 +396,7 @@ mod tests {
             4.2,
             false,
             false,
-            false,
+            false, 0.0, false
         );
         assert!((eng.snag_t - 1.5).abs() < 1e-9);
         assert!(eng

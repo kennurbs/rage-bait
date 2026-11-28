@@ -1,8 +1,9 @@
 import init, { SimWasm } from './pkg/ragebait_sim';
+import { sfx } from '../audio';
 import { colorToRgbaU32, LINK } from '../constants';
-import type { ControlState, LevelRuntime, ModeApi } from '../types';
+import type { ControlState, LevelRuntime } from '../types';
 
-const PLAYER_STRIDE = 16;
+const PLAYER_STRIDE = 17;
 const BLOCK_STRIDE = 18;
 const SPIKE_STRIDE = 6;
 const SAW_STRIDE = 7;
@@ -34,6 +35,7 @@ const PF_LAGGED = 1 << 3;
 const PF_DEAD = 1 << 4;
 const PF_DONE = 1 << 5;
 const PF_TAUT = 1 << 6;
+const PF_AIR_JUMP = 1 << 7;
 
 const BF_SOLID = 1 << 0;
 const BF_HIDDEN = 1 << 1;
@@ -165,7 +167,9 @@ function packPlayers(L: LevelRuntime, minimal: boolean): void {
     if (p.dead) pf |= PF_DEAD;
     if (p.done) pf |= PF_DONE;
     if (p.taut) pf |= PF_TAUT;
+    if (p.airJump) pf |= PF_AIR_JUMP;
     f64View[b + 13] = pf;
+    f64View[b + 16] = p.djT;
     f64View[b + 14] = p.ground ? L.blocks.indexOf(p.ground) : -1;
     f64View[b + 15] = p.onP ? L.players.indexOf(p.onP) : -1;
   }
@@ -346,7 +350,7 @@ function packCore(L: LevelRuntime, forRender: boolean): void {
   }
 }
 
-export function stepButtonsSim(L: LevelRuntime, dt: number, api: ModeApi): void {
+export function stepButtonsSim(L: LevelRuntime, dt: number): void {
   const s = sim!;
   s.set_button_sizes(L.players.length, L.blocks.length, L.buttons.length);
   refreshViews();
@@ -371,7 +375,7 @@ export function stepButtonsSim(L: LevelRuntime, dt: number, api: ModeApi): void 
   if (evLen > 0) {
     const eOff = u32View[ptrsIdx + PTR_EVENTS] >> 3;
     for (let i = 0; i < evLen; i += EVT_STRIDE) {
-      if (f64View[eOff + i] === EVT_SFX && f64View[eOff + i + 1] === 9) api.sfx.click();
+      if (f64View[eOff + i] === EVT_SFX && f64View[eOff + i + 1] === 9) sfx.click();
     }
   }
 }
@@ -382,7 +386,8 @@ export function stepPhysicsSim(
   ctl: [ControlState, ControlState],
   pressed: [Set<string>, Set<string>],
   god: boolean,
-  api: ModeApi
+  wind: number,
+  holdPlayers: boolean
 ): void {
   const s = sim!;
   packCore(L, false);
@@ -421,7 +426,9 @@ export function stepPhysicsSim(
     L.rope,
     god,
     L.over,
-    L.won
+    L.won,
+    wind,
+    holdPlayers
   );
   refreshViews();
 
@@ -451,6 +458,7 @@ export function stepPhysicsSim(
     p.dead = (pf & PF_DEAD) !== 0;
     p.done = (pf & PF_DONE) !== 0;
     p.taut = (pf & PF_TAUT) !== 0;
+    p.airJump = (pf & PF_AIR_JUMP) !== 0;
     const gi = f64View[b + 14];
     p.ground = gi >= 0 && gi < L.blocks.length ? L.blocks[gi] : null;
     const oi = f64View[b + 15];
@@ -531,13 +539,13 @@ export function stepPhysicsSim(
       const evX = f64View[eOff + i + 3];
       const evY = f64View[eOff + i + 4];
       if (kind === EVT_SFX) {
-        if (a === 0) api.sfx.jump();
-        else if (a === 2) api.sfx.trap();
-        else if (a === 3) api.sfx.thud();
-        else if (a === 4) api.sfx.pop();
-        else if (a === 5) api.sfx.flip();
-        else if (a === 8) api.sfx.reveal();
-        else if (a === 9) api.sfx.click();
+        if (a === 0) sfx.jump();
+        else if (a === 2) sfx.trap();
+        else if (a === 3) sfx.thud();
+        else if (a === 4) sfx.pop();
+        else if (a === 5) sfx.flip();
+        else if (a === 8) sfx.reveal();
+        else if (a === 9) sfx.click();
       } else if (kind === EVT_JUMP_HOOK) {
         // shortcut: onJump runs after the 1/120s WASM step; split step_sim if a level needs mid-tick hook physics
         const p = L.players[a];
@@ -559,17 +567,22 @@ export function stepPhysicsSim(
       } else if (kind === EVT_SHAKE) {
         L.shake(evX, evY);
       } else if (kind === EVT_RUMBLE) {
-        api.rumble(evX, evY, a);
+        L.rumble(evX, evY, a);
       } else if (kind === EVT_PAD_FLIP) {
         L.g = bVal;
       } else if (kind === EVT_DOOR) {
         if (!L.over && !L.won) {
           const p = L.players[a];
-          if (p) L.mode.onDoor(L, p, api);
+          if (p) L.enterDoor(p);
         }
       } else if (kind === EVT_KILL) {
         const p = L.players[a];
-        if (p) L.kill(p, CAUSES[bVal] || 'restart');
+        if (p) {
+          const cause = CAUSES[bVal] || 'restart';
+          // the object that killed: its index in its own list
+          const list = cause === 'spikes' ? L.spikes : cause === 'saw' ? L.saws : cause === 'laser' ? L.lasers : cause === 'crushed' || cause === 'mimic' ? L.blocks : null;
+          L.kill(p, cause, list && evX >= 0 ? list[evX] : null);
+        }
         break;
       }
     }

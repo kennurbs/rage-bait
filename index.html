@@ -10,10 +10,7 @@
 
 <body>
   <div id="wrap">
-    <div id="stage">
-      <canvas id="game" aria-label="Master Baiter game"></canvas>
-      <canvas id="hud" aria-hidden="true"></canvas>
-    </div>
+    <canvas id="game" aria-label="Master Baiter game"></canvas>
   </div>
   <div id="touch" hidden>
     <div class="pad-left">
@@ -21,7 +18,9 @@
       <button data-key="right" aria-label="Move right">&#9654;</button>
     </div>
     <div class="pad-right">
+      <button data-key="menu" class="small" aria-label="Level select">ESC</button>
       <button data-key="restart" class="small" aria-label="Restart">R</button>
+      <button data-key="fire" hidden aria-label="Fire the lazer">&#9660;</button>
       <button data-key="jump" aria-label="Jump">&#9650;</button>
     </div>
   </div>

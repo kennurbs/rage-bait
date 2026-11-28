@@ -1,76 +1,85 @@
-import { audioOn, bindAudioSave, sfx } from './audio';
+// Boot, input, the game controller and the main loop.
+import { areaOf, buildArt } from './art';
+import { audioOn, bindAudioSave, music, sfx } from './audio';
 import { ConsoleInput } from './console';
-import { C, DEATH_LINES, FONT, P, SKINS, STEP, TILE, VH, VW } from './constants';
-import { GAME_MODES, GAME_MODE_MAP, LEVELS } from './helpers';
+import { STEP, VH, VW } from './constants';
+import { clearFx, drawLevel, initDraw, skipButton, spawnFx, updateFx } from './draw';
+import { Gfx } from './gfx';
+import { GAME_MODE_MAP, GAME_MODES, LEVELS } from './helpers';
 import { Level, type LevelEnv } from './level';
 import {
-  ADMIN_ROW,
-  buildAdminItems,
-  drawAdmin,
-  drawEnd,
-  drawMode,
-  drawSelect,
-  drawTitle,
-  maxSelectScroll,
-  type MenuCtx,
-  modeHit,
-  SEL,
-  selectHit,
-  updateSelectScroll,
+  ADMIN_ITEMS, ADMIN_ROW, askName, BOARDS, boardTab, cleanName, drawAdmin, drawEnd, drawKnights, drawMode, drawName, drawSelect,
+  drawSettings, drawTitle, hitR, initMenus, KBTN, knightRows, KROW, maxSelectScroll, modeHit, NAME_MAX, newKnight, openKnights,
+  renameKnight, SEL, selectHit, SETTINGS, settingsRow, TITLE_BTNS, titleBtn, updateSelectScroll,
 } from './menus';
-import { GameRenderer } from './renderer';
 import { registerMultiMode } from './multi/mode';
-import { dkey, loadSave, persistSave } from './save';
-import { burstParticles, clearParticles, initSim, stepParticles } from './sim/bridge';
+import { loadKnights, loadSave, persistKnights, persistSave, removeSave } from './save';
+import { clearParticles, initSim, stepParticles } from './sim/bridge';
 import { registerSinglesMode } from './singles/mode';
 import { registerSpecialMode } from './special/mode';
-import type { AdminState, Banner, ControlState, GameController, LevelDef, ModeApi, ModeId } from './types';
+import type { AdminState, ControlState, Game, LevelDef, ModeId } from './types';
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
-const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)];
 
 async function startGame(): Promise<void> {
+  const cv = document.getElementById('game') as HTMLCanvasElement;
+  const G = new Gfx(cv);
   await initSim();
+  // the pixel font must be in before any text is cached
+  try { await Promise.race([document.fonts.load('16px BoldPixels'), new Promise((r) => setTimeout(r, 3000))]); } catch { /* fall back */ }
+  await buildArt(G);
 
   const course = (mode: ModeId): LevelDef[] => LEVELS[mode];
-  const save = loadSave();
+  const knights = loadKnights();
+  const save = loadSave(knights.cur);
   bindAudioSave(save);
-  const persist = (): void => persistSave(save);
+  const persist = (): void => persistSave(save, knights.cur);
+  const knightName = (): string => (knights.list.find((k) => k.id === knights.cur) || knights.list[0]).name;
+  // swap the live save object's contents, so everything holding `save` sees the new knight
+  function useKnight(id: number): void {
+    knights.cur = id;
+    persistKnights(knights);
+    Object.assign(save, loadSave(id));
+  }
+  function addKnight(name: string): void {
+    const id = knights.next++;
+    knights.list.push({ id, name });
+    useKnight(id);
+    persist();
+  }
+  function deleteKnight(id: number): boolean {
+    if (knights.list.length < 2) return false;
+    knights.list = knights.list.filter((k) => k.id !== id);
+    removeSave(id);
+    if (knights.cur === id) useKnight(knights.list[0].id);
+    else persistKnights(knights);
+    return true;
+  }
+  // admin panel settings: session only, never saved
   const admin: AdminState = { unlock: false, god: false, speed: 1, mode: 0, sel: 0, confirmReset: false, back: 'title' };
 
   // ---------------------------------------------------------------- input
+  // ctl[i] is what player i is holding; pressed[i] holds fresh jump / fire presses.
   const ctl: [ControlState, ControlState] = [
-    { left: false, right: false, jump: false },
-    { left: false, right: false, jump: false },
+    { left: false, right: false, jump: false, fire: false },
+    { left: false, right: false, jump: false, fire: false },
   ];
   const pressed: [Set<string>, Set<string>] = [new Set(), new Set()];
   const down = new Set<string>();
-  const touch: ControlState = { left: false, right: false, jump: false };
+  const touch: Record<'left' | 'right' | 'jump' | 'fire', boolean> = { left: false, right: false, jump: false, fire: false };
   const consoleInput = new ConsoleInput();
   const KEYMAP: Record<string, keyof ControlState> = {
-    ArrowLeft: 'left',
-    KeyA: 'left',
-    ArrowRight: 'right',
-    KeyD: 'right',
-    ArrowUp: 'jump',
-    KeyW: 'jump',
-    Space: 'jump',
-    KeyZ: 'jump',
-    KeyK: 'jump',
+    ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+    ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyZ: 'jump', KeyK: 'jump',
+    ArrowDown: 'fire', KeyS: 'fire', // fires the lazer (boss pickup)
   };
-  const P2_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp']);
-  function owner(code: string): 0 | 1 {
-    return GAME_MODE_MAP[game.mode].players > 1 && P2_KEYS.has(code) ? 1 : 0;
-  }
+  const P2_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+  // in 2-player modes the arrow keys belong to player 2; everything else is player 1
+  const owner = (code: string): 0 | 1 => (GAME_MODE_MAP[game.mode].players > 1 && P2_KEYS.has(code) ? 1 : 0);
   function syncCtl(): void {
-    for (const c of ctl) c.left = c.right = c.jump = false;
-    for (const code of down) {
-      const k = KEYMAP[code];
-      if (k) ctl[owner(code)][k] = true;
-    }
-    if (touch.left) ctl[0].left = true;
-    if (touch.right) ctl[0].right = true;
-    if (touch.jump) ctl[0].jump = true;
+    for (const c of ctl) c.left = c.right = c.jump = c.fire = false;
+    for (const code of down) { const k = KEYMAP[code]; if (k) ctl[owner(code)][k] = true; }
+    for (const k of ['left', 'right', 'jump', 'fire'] as const) if (touch[k]) ctl[0][k] = true;
     for (let i = 0; i < 2; i++) {
       if (consoleInput.pads[i].left) ctl[i].left = true;
       if (consoleInput.pads[i].right) ctl[i].right = true;
@@ -78,446 +87,301 @@ async function startGame(): Promise<void> {
     }
   }
   function pollPads(): void {
-    if (consoleInput.poll({ multi: GAME_MODE_MAP[game.mode].players > 1, state: game.state, pressed, onKey, audioOn })) {
-      syncCtl();
-    }
+    if (consoleInput.poll({ multi: GAME_MODE_MAP[game.mode].players > 1, state: game.state, pressed, onKey, audioOn })) syncCtl();
   }
   addEventListener('keydown', (e: KeyboardEvent) => {
     audioOn();
+    if (game.state === 'name') { // typing: keys are letters here, not controls
+      e.preventDefault();
+      if (e.key === 'Backspace') { game.name = game.nameFresh ? '' : game.name.slice(0, -1); game.nameFresh = false; }
+      else if (e.key.length === 1 && /[a-z0-9 ._'-]/i.test(e.key) && (game.nameFresh || game.name.length < NAME_MAX)) {
+        game.name = (game.nameFresh ? '' : game.name) + e.key.toUpperCase(); game.nameFresh = false;
+      } else if (!e.repeat && (e.code === 'Enter' || e.code === 'Escape')) onKey(e.code);
+      return;
+    }
     const k = KEYMAP[e.code];
     if (k) {
-      if (!down.has(e.code)) {
-        down.add(e.code);
-        if (k === 'jump') pressed[owner(e.code)].add('jump');
-      }
+      if (!down.has(e.code)) { down.add(e.code); if (k === 'jump' || k === 'fire') pressed[owner(e.code)].add(k); }
       syncCtl();
       e.preventDefault();
     }
     if (!e.repeat) onKey(e.code);
   });
-  addEventListener('keyup', (e: KeyboardEvent) => {
-    down.delete(e.code);
-    syncCtl();
-  });
+  addEventListener('keyup', (e: KeyboardEvent) => { down.delete(e.code); syncCtl(); });
   addEventListener('blur', () => {
     down.clear();
-    touch.left = touch.right = touch.jump = false;
+    touch.left = touch.right = touch.jump = touch.fire = false;
     consoleInput.clear();
     syncCtl();
   });
 
-  const touchEl = document.getElementById('touch') as HTMLElement;
+  // touch buttons (always player 1)
+  const touchEl = document.getElementById('touch') as HTMLElement, fireBtn = touchEl.querySelector('[data-key="fire"]') as HTMLElement | null;
   if (matchMedia('(pointer: coarse)').matches) touchEl.hidden = false;
   touchEl.querySelectorAll<HTMLButtonElement>('button').forEach((btn) => {
-    const k = btn.dataset.key as 'left' | 'right' | 'jump' | 'restart';
+    const k = btn.dataset.key as 'left' | 'right' | 'jump' | 'fire' | 'restart' | 'menu';
     const on = (e: PointerEvent): void => {
-      e.preventDefault();
-      audioOn();
-      btn.classList.add('on');
-      if (k === 'restart') {
-        onKey('KeyR');
-        return;
-      }
-      if (!touch[k] && k === 'jump') pressed[0].add('jump');
-      touch[k] = true;
-      syncCtl();
+      e.preventDefault(); audioOn(); btn.classList.add('on');
+      if (k === 'restart') { onKey('KeyR'); return; }
+      if (k === 'menu') { onKey('Escape'); return; }
+      if (!touch[k] && (k === 'jump' || k === 'fire')) pressed[0].add(k);
+      touch[k] = true; syncCtl();
       if (k === 'jump' && game.state !== 'play') onKey('Enter');
     };
     const off = (e: PointerEvent): void => {
-      e.preventDefault();
-      btn.classList.remove('on');
-      if (k !== 'restart') {
-        touch[k] = false;
-        syncCtl();
-      }
+      e.preventDefault(); btn.classList.remove('on');
+      if (k !== 'restart' && k !== 'menu') { touch[k] = false; syncCtl(); }
     };
     btn.addEventListener('pointerdown', on);
     btn.addEventListener('pointerup', off);
     btn.addEventListener('pointercancel', off);
     btn.addEventListener('pointerleave', off);
   });
+  const resize = (): void => G.resize(!touchEl.hidden);
+  addEventListener('resize', resize);
+  resize();
 
-  // ---------------------------------------------------------------- renderer, loader & game state
-  const renderer = new GameRenderer();
+  // ---------------------------------------------------------------- cutscenes (cutscenes.ts; skipped without WebGL)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const CUT: any = null;
+  function playCut(id: string, then: () => void): void {
+    if (!CUT) return then();
+  }
+  function endCut(): void {
+    const c = game.cut;
+    if (!c) return;
+    game.cut = null;
+    CUT.end(c.s);
+    c.then();
+  }
+
+  // ---------------------------------------------------------------- level loading (each level is its own chunk)
   const pendingLoads = new Map<string, Promise<LevelDef>>();
   function loadLevel(modeId: ModeId, idx: number): Promise<LevelDef> {
-    const list = course(modeId);
-    const def = list && list[idx];
+    const def = course(modeId)?.[idx];
     if (!def) return Promise.reject(new Error(`Missing level ${modeId} #${idx + 1}`));
     if (def.build) return Promise.resolve(def);
     const key = `${modeId}:${idx}`;
     const existing = pendingLoads.get(key);
     if (existing) return existing;
     const p = def.load().then(
-      (mod) => {
-        pendingLoads.delete(key);
-        def.build = mod.default;
-        return def;
-      },
-      (err) => {
-        pendingLoads.delete(key);
-        throw err;
-      }
+      (mod) => { pendingLoads.delete(key); def.build = mod.default; return def; },
+      (err) => { pendingLoads.delete(key); throw err; }
     );
     pendingLoads.set(key, p);
     return p;
   }
-  function preloadNext(modeId: ModeId, idx: number): void {
+  const preloadNext = (modeId: ModeId, idx: number): void => {
     const list = course(modeId);
     if (idx + 1 < list.length && !list[idx + 1].build) loadLevel(modeId, idx + 1).catch(() => {});
-  }
+  };
 
-  const game: GameController & { _enterLevel(idx: number, keepMessage: boolean, banner: Banner | null): void } = {
+  // ---------------------------------------------------------------- game state
+  const game: Game & { enter(idx: number, keepMessage: boolean): void } = {
+    ckpt: null,
     state: 'title',
-    mode: 'single',
-    modeSel: 0,
-    level: null,
-    idx: 0,
-    sel: 0,
-    scrollY: 0,
-    targetScrollY: 0,
-    message: null,
-    time: 0,
-    strikes: 0,
-    runDeaths: [0, 0],
-    loadToken: 0,
-    reached() {
-      return Math.min(save.progress[this.mode] || 1, course(this.mode).length);
-    },
-    unlocked() {
-      return admin.unlock ? course(this.mode).length : this.reached();
-    },
-    clearInput() {
-      pressed[0].clear();
-      pressed[1].clear();
-    },
-    setMode(id: ModeId) {
-      this.mode = id;
-      syncCtl();
-    },
-    _enterLevel(idx: number, keepMessage: boolean, banner: Banner | null) {
+    tSel: 0, oSel: 0, exitT: -9,
+    kTab: 0, kId: 0, kBack: 'title', kConfirm: null, kNote: '', name: '', nameFresh: false, nameFor: null,
+    mode: 'single', modeSel: 0,
+    level: null, idx: 0, sel: 0, scrollY: 0, targetScrollY: 0, message: null, streak: null, time: 0, strikes: 0, runDeaths: [0, 0],
+    loadToken: 0, cut: null,
+    reached() { return Math.min(save.progress[this.mode] || 1, course(this.mode).length); },
+    unlocked() { return admin.unlock ? course(this.mode).length : this.reached(); },
+    clearInput() { pressed[0].clear(); pressed[1].clear(); },
+    setMode(id: ModeId) { this.mode = id; syncCtl(); },
+    enter(idx: number, keepMessage: boolean) {
+      this.ckpt = null; // a fresh visit starts a boss from phase 1
       this.idx = idx;
-      this.level = new Level(idx, this.mode, levelEnv);
+      this.level = new Level(idx, this.mode, env);
       this.state = 'play';
-      clearParticles();
-      this.clearInput();
+      clearParticles(); clearFx(); this.clearInput();
       if (!keepMessage) this.message = null;
-      this.strikes = 0;
-      this.runDeaths = [0, 0];
-      if (this.level.mode.onStart) this.level.mode.onStart(this.level, modeApi);
-      if (banner) this.level.banner = banner;
+      this.strikes = 0; this.runDeaths = [0, 0];
+      if (GAME_MODE_MAP[this.mode].chained && idx === 0) this.level.banner = { text: 'SURPRISE!', sub: "you're chained together. good luck.", t: 0, life: 2.4 };
       preloadNext(this.mode, idx);
     },
-    start(idx: number, keepMessage = false, banner: Banner | null = null) {
-      const modeId = this.mode;
-      const token = ++this.loadToken;
-      const def = course(modeId)[idx];
-      if (def && def.build) {
-        this._enterLevel(idx, keepMessage, banner);
-        return;
-      }
+    start(idx: number, keepMessage = false) {
+      const modeId = this.mode, token = ++this.loadToken, def = course(modeId)[idx];
+      if (def && def.build) return this.enter(idx, keepMessage);
       loadLevel(modeId, idx).then(
-        () => {
-          if (this.loadToken !== token || this.mode !== modeId) return;
-          this._enterLevel(idx, keepMessage, banner);
-        },
-        () => {
-          if (this.loadToken !== token) return;
-          this.message = { text: 'failed to load level', t: 0 };
-        }
+        () => { if (this.loadToken === token && this.mode === modeId) this.enter(idx, keepMessage); },
+        () => { if (this.loadToken === token) this.message = { text: 'failed to load level', t: 0 }; }
       );
     },
-    restart() {
-      this.level = new Level(this.idx, this.mode, levelEnv);
-      this.clearInput();
-    },
-    strikeOut(strikes = 3) {
-      const back = Math.max(0, this.idx - 1);
+    restart() { this.level = new Level(this.idx, this.mode, env); this.clearInput(); },
+    // too many deaths in one level: back one level, and that level's unlock is gone
+    strikeOut() {
+      const back = Math.max(0, this.idx - 1), from = this.idx;
       save.progress[this.mode] = back + 1;
       persist();
-      const banner: Banner = {
-        text: `${strikes} STRIKES`,
-        t: 0,
-        life: 2.6,
-        sub: this.idx === 0 && back === 0 ? 'back to level 1. again.' : `back to level ${back + 1}. progress deleted.`,
-      };
-      this.start(back, true, banner);
+      this.start(back, true);
+      const banner = { text: '3 STRIKES', t: 0, life: 2.6, sub: from === 0 && back === 0 ? 'back to level 1. again.' : `back to level ${back + 1}. progress deleted.` };
+      if (this.level && this.idx === back) this.level.banner = banner;
     },
     next() {
-      if (this.idx + 1 < course(this.mode).length) this.start(this.idx + 1);
-      else {
-        this.state = 'end';
-        sfx.win();
-      }
+      const n = this.idx + 1;
+      if (n >= course(this.mode).length) playCut('ending', () => { this.state = 'end'; sfx.win(); });
+      else if (n % 10 === 0) playCut('area' + n / 10, () => this.start(n)); // down into the next area
+      else this.start(n);
     },
   };
-
-  const rumble = (strong: number, weak: number, durationMs?: number): void => consoleInput.rumble(strong, weak, durationMs);
-  const modeApi: ModeApi = {
-    TILE,
-    VW,
-    P,
-    C,
-    SKINS,
-    DEATH_LINES,
-    pick,
-    sfx,
-    burst: burstParticles,
-    rumble,
-    text: (str, x, y, size, color, align, weight) => renderer.text(str, x, y, size, color, align, weight),
-    drawPlayer: (ctx, p, L) => renderer.drawPlayer2D(ctx, p, L),
-    save,
-    persist,
-    game,
-  };
-  const levelEnv: LevelEnv = { save, persist, ctl, pressed, admin, modeApi, rumble };
-  const menuCtx: MenuCtx = { renderer, game, save, admin, consoleInput, modeApi };
-  const adminItems = buildAdminItems(menuCtx);
+  const rumble = (strong: number, weak: number, ms?: number): void => consoleInput.rumble(strong, weak, ms);
+  const env: LevelEnv = { save, persist, ctl, pressed, admin, game, rumble, spawnFx };
+  const padCount = (): number => consoleInput.count;
+  const touchShown = (): boolean => !touchEl.hidden;
+  initDraw({ G, save, admin, game, padCount, touchShown });
+  initMenus({
+    G, game, save, admin, knights, padCount, touchShown, knightName, persist, loadSave, useKnight, deleteKnight, onKey, sfx,
+    titleFrame: () => null,
+  });
 
   function onKey(code: string): void {
     const go = code === 'Enter' || code === 'Space' || code === 'KeyZ';
-    if (code === 'KeyM') {
-      save.muted = !save.muted;
-      persist();
-      return;
-    }
+    if (code === 'KeyM') { save.muted = !save.muted; persist(); return; }
+    if (code === 'KeyF' && (game.state === 'title' || game.state === 'mode' || game.state === 'settings')) { save.calm = !save.calm; persist(); sfx.click(); return; }
     if (code === 'Backquote' && (game.state === 'title' || game.state === 'mode')) {
-      sfx.click();
-      admin.back = game.state;
-      game.state = 'admin';
-      return;
+      sfx.click(); admin.back = game.state; game.state = 'admin'; return;
     }
+    if (code === 'KeyP' && (game.state === 'title' || game.state === 'mode')) { sfx.click(); openKnights(); return; }
     if (game.state === 'title') {
-      if (go) {
+      const n = TITLE_BTNS.length, was = game.tSel;
+      if (code === 'ArrowRight' || code === 'KeyD' || code === 'ArrowDown' || code === 'KeyS') game.tSel = (game.tSel + 1) % n;
+      if (code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowUp' || code === 'KeyW') game.tSel = (game.tSel + n - 1) % n;
+      if (game.tSel !== was) sfx.click();
+      if (go) { sfx.click(); TITLE_BTNS[game.tSel].act(); }
+    } else if (game.state === 'settings') {
+      const n = SETTINGS.length, was = game.oSel;
+      if (code === 'ArrowDown' || code === 'KeyS') game.oSel = (game.oSel + 1) % n;
+      if (code === 'ArrowUp' || code === 'KeyW') game.oSel = (game.oSel + n - 1) % n;
+      if (game.oSel !== was) sfx.click();
+      if (go || code === 'ArrowLeft' || code === 'ArrowRight' || code === 'KeyA' || code === 'KeyD') { sfx.click(); SETTINGS[game.oSel].act(); }
+      if (code === 'Escape') game.state = 'title';
+    } else if (game.state === 'knights') {
+      const rows = knightRows(), at = Math.max(0, rows.findIndex((r) => r.k.id === game.kId)), was = game.kId;
+      if (code === 'ArrowDown' || code === 'KeyS') game.kId = rows[Math.min(rows.length - 1, at + 1)].k.id;
+      if (code === 'ArrowUp' || code === 'KeyW') game.kId = rows[Math.max(0, at - 1)].k.id;
+      if (code === 'ArrowRight' || code === 'KeyD') { game.kTab = (game.kTab + 1) % BOARDS.length; sfx.click(); }
+      if (code === 'ArrowLeft' || code === 'KeyA') { game.kTab = (game.kTab + BOARDS.length - 1) % BOARDS.length; sfx.click(); }
+      if (game.kId !== was) { game.kConfirm = null; game.kNote = ''; sfx.click(); }
+      if (go) { sfx.click(); useKnight(game.kId); game.state = 'mode'; }
+      if (code === 'KeyN') newKnight();
+      if (code === 'KeyE') renameKnight();
+      if (code === 'KeyX' || code === 'Delete' || code === 'Backspace') {
         sfx.click();
-        game.state = 'mode';
+        if (game.kConfirm !== game.kId) { game.kConfirm = game.kId; game.kNote = ''; }
+        else { game.kConfirm = null; game.kNote = deleteKnight(game.kId) ? '' : 'you need at least one knight'; game.kId = knights.cur; }
       }
+      if (code === 'Escape') { game.kConfirm = null; game.state = game.kBack; }
+    } else if (game.state === 'name') {
+      if (code === 'Enter') {
+        sfx.click();
+        const k = knights.list.find((q) => q.id === game.nameFor);
+        if (k) { k.name = cleanName(game.name, k.name); persistKnights(knights); }
+        else { addKnight(cleanName(game.name, `KNIGHT ${knights.next + 1}`)); game.kId = knights.cur; }
+        game.state = 'knights';
+      }
+      if (code === 'Escape') game.state = 'knights';
     } else if (game.state === 'admin') {
-      const n = adminItems.length;
-      const it = adminItems[admin.sel];
-      const was = admin.sel;
+      const n = ADMIN_ITEMS.length, it = ADMIN_ITEMS[admin.sel], was = admin.sel;
       if (code === 'ArrowDown' || code === 'KeyS') admin.sel = (admin.sel + 1) % n;
       if (code === 'ArrowUp' || code === 'KeyW') admin.sel = (admin.sel + n - 1) % n;
-      if (admin.sel !== was) {
-        admin.confirmReset = false;
-        sfx.click();
-      }
-      if (code === 'ArrowLeft' || code === 'KeyA') {
-        sfx.click();
-        it.act(-1);
-      }
-      if (code === 'ArrowRight' || code === 'KeyD') {
-        sfx.click();
-        it.act(1);
-      }
-      if (go) {
-        sfx.click();
-        it.act(0);
-      }
-      if (code === 'Escape' || code === 'Backquote') {
-        admin.confirmReset = false;
-        game.state = admin.back;
-      }
+      if (admin.sel !== was) { admin.confirmReset = false; sfx.click(); }
+      if (code === 'ArrowLeft' || code === 'KeyA') { sfx.click(); it.act(-1); }
+      if (code === 'ArrowRight' || code === 'KeyD') { sfx.click(); it.act(1); }
+      if (go) { sfx.click(); it.act(0); }
+      if (code === 'Escape' || code === 'Backquote') { admin.confirmReset = false; game.state = admin.back; }
     } else if (game.state === 'mode') {
-      if (code === 'ArrowRight' || code === 'KeyD' || code === 'ArrowDown' || code === 'KeyS') {
-        game.modeSel = Math.min(GAME_MODES.length - 1, game.modeSel + 1);
-        sfx.click();
-      }
-      if (code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowUp' || code === 'KeyW') {
-        game.modeSel = Math.max(0, game.modeSel - 1);
-        sfx.click();
-      }
+      if (code === 'ArrowRight' || code === 'KeyD' || code === 'ArrowDown' || code === 'KeyS') { game.modeSel = Math.min(GAME_MODES.length - 1, game.modeSel + 1); sfx.click(); }
+      if (code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowUp' || code === 'KeyW') { game.modeSel = Math.max(0, game.modeSel - 1); sfx.click(); }
       if (go) {
-        sfx.click();
-        game.setMode(GAME_MODES[game.modeSel].id);
-        game.start(game.reached() - 1);
+        sfx.click(); game.setMode(GAME_MODES[game.modeSel].id);
+        const i = game.reached() - 1;
+        if (i === 0) playCut('intro', () => game.start(0)); else game.start(i); // a fresh run opens at the castle
       }
       if (code === 'KeyL') {
-        sfx.click();
-        game.setMode(GAME_MODES[game.modeSel].id);
-        game.state = 'select';
-        game.sel = game.reached() - 1;
-        updateSelectScroll(menuCtx, true);
+        sfx.click(); game.setMode(GAME_MODES[game.modeSel].id);
+        game.state = 'select'; game.sel = game.reached() - 1; updateSelectScroll(true);
       }
-      if (code === 'Escape') {
-        game.loadToken++;
-        game.state = 'title';
-      }
+      if (code === 'Escape') game.state = 'title';
     } else if (game.state === 'select') {
-      const n = game.unlocked();
-      const prevSel = game.sel;
+      const n = game.unlocked(), prevSel = game.sel;
       if (code === 'ArrowRight' || code === 'KeyD') game.sel = Math.min(n - 1, game.sel + 1);
       if (code === 'ArrowLeft' || code === 'KeyA') game.sel = Math.max(0, game.sel - 1);
       if (code === 'ArrowDown' || code === 'KeyS') game.sel = Math.min(n - 1, game.sel + SEL.cols);
       if (code === 'ArrowUp' || code === 'KeyW') game.sel = Math.max(0, game.sel - SEL.cols);
-      if (game.sel !== prevSel) {
-        sfx.click();
-        updateSelectScroll(menuCtx);
-      }
-      if (go) {
-        sfx.click();
-        game.start(game.sel);
-      }
-      if (code === 'Escape') {
-        game.loadToken++;
-        game.state = 'mode';
-      }
-    } else if (game.state === 'play') {
+      if (game.sel !== prevSel) { sfx.click(); updateSelectScroll(); }
+      if (go) { sfx.click(); game.start(game.sel); }
+      if (code === 'Escape') game.state = 'mode';
+    } else if (game.state === 'play' && game.level && game.level.cine) {
+      if (game.level.cine.t > 0.5 && (go || code === 'Escape')) game.level.endCine();
+    } else if (game.state === 'play' && game.level) {
       const L = game.level;
-      if (!L) return;
-      if (code === 'KeyR' && !L.won) {
-        if (L.mode.players > 1) game.restart();
-        else L.kill();
-      }
+      if (code === 'KeyR' && !L.won) { if (L.mode.players > 1) game.restart(); else L.kill(); }
       if (code === 'KeyN' && admin.unlock && !L.won && !L.over) L.win();
-      if (code === 'Escape') {
-        game.loadToken++;
-        game.state = 'select';
-        game.sel = game.idx;
-        updateSelectScroll(menuCtx, true);
-      }
+      if (code === 'Escape') { game.state = 'select'; game.sel = game.idx; updateSelectScroll(true); }
+    } else if (game.state === 'cutscene') {
+      if (game.cut && game.cut.t > 0.5 && (go || code === 'Escape')) endCut(); // a short grace so a held jump doesn't skip it
     } else if (game.state === 'end') {
       if (go || code === 'Escape') game.state = 'mode';
     }
   }
 
-  {
-    const stage = document.getElementById('stage') as HTMLElement;
-    stage.addEventListener('pointerdown', (e: PointerEvent) => {
-      audioOn();
-      const r = stage.getBoundingClientRect();
-      const x = ((e.clientX - r.left) / r.width) * VW;
-      const y = ((e.clientY - r.top) / r.height) * VH;
-      if (game.state === 'title') onKey(y > VH - 40 && x > VW - 120 ? 'Backquote' : 'Enter');
-      else if (game.state === 'admin') {
-        const i = Math.floor((y - ADMIN_ROW.top + ADMIN_ROW.h / 2) / ADMIN_ROW.h);
-        if (i >= 0 && i < adminItems.length) {
-          if (admin.sel !== i) admin.confirmReset = false;
-          admin.sel = i;
-          onKey('Enter');
-        } else if (y < 90) onKey('Escape');
-      } else if (game.state === 'mode') {
-        const i = modeHit(x, y);
-        if (i >= 0) {
-          game.modeSel = i;
-          onKey('Enter');
-        } else if (y > VH - 70) onKey('KeyL');
-        else if (y < 90) onKey('Escape');
-      } else if (game.state === 'select') {
-        const i = selectHit(menuCtx, x, y);
-        if (i >= 0 && i < game.unlocked()) {
-          game.sel = i;
-          updateSelectScroll(menuCtx);
-          onKey('Enter');
-        } else if (y < 90) onKey('Escape');
-      } else if (game.state === 'end') onKey('Enter');
-    });
-
-    stage.addEventListener(
-      'wheel',
-      (e: WheelEvent) => {
-        if (game.state === 'select') {
-          e.preventDefault();
-          game.targetScrollY = clamp(game.targetScrollY + Math.sign(e.deltaY) * 60, 0, maxSelectScroll(menuCtx));
-        }
-      },
-      { passive: false }
-    );
-  }
-
-  function drawLevel(L: Level): void {
-    const { sx, sy } = renderer.drawGameplayWorld(L);
-    const ctx = renderer.hud;
-    if (renderer.kind !== 'webgl2') return;
-
-    ctx.save();
-    if (sx || sy) ctx.translate(sx, sy);
-    if (L.view.mirror) {
-      ctx.translate(VW, 0);
-      ctx.scale(-1, 1);
+  // clicks / taps on menus & wheel scrolling
+  cv.addEventListener('pointerdown', (e: PointerEvent) => {
+    audioOn();
+    const r = cv.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * VW, y = ((e.clientY - r.top) / r.height) * VH;
+    if (game.state === 'knights') {
+      const tab = BOARDS.findIndex((_, i) => hitR(boardTab(i), x, y)), row = Math.floor((y - KROW.top) / KROW.h), rows = knightRows();
+      if (tab >= 0) { game.kTab = tab; sfx.click(); }
+      else if (hitR(KBTN.add, x, y)) onKey('KeyN');
+      else if (hitR(KBTN.ren, x, y)) onKey('KeyE');
+      else if (hitR(KBTN.del, x, y)) onKey('KeyX');
+      else if (x > KROW.x && x < VW - KROW.x && row >= 0 && row < rows.length) { game.kId = rows[row].k.id; onKey('Enter'); }
+      else if (y < 90) onKey('Escape');
+      return;
     }
-    if (L.view.flip) {
-      ctx.translate(0, VH);
-      ctx.scale(1, -1);
-    }
-    if (L.texts.length) {
-      ctx.save();
-      if (L.dark > 0) {
-        const lp = L.cur;
-        ctx.beginPath();
-        ctx.arc((lp.x + lp.w / 2) * TILE, (lp.y + lp.h / 2) * TILE, L.dark * TILE, 0, Math.PI * 2);
-        ctx.clip();
-      }
-      ctx.font = `normal 18px ${FONT}`;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.strokeStyle = 'rgba(20,20,43,0.78)';
-      ctx.lineWidth = 3;
-      ctx.lineJoin = 'round';
-      ctx.fillStyle = 'rgba(232,230,240,0.52)';
-      for (let i = 0; i < L.texts.length; i++) {
-        const tx = L.texts[i];
-        ctx.strokeText(tx.str, tx.x * TILE, tx.y * TILE);
-        ctx.fillText(tx.str, tx.x * TILE, tx.y * TILE);
-      }
-      ctx.restore();
-    }
-    for (let i = 0; i < L.bubbles.length; i++) renderer.drawBubble(L.bubbles[i], L);
-    ctx.restore();
-
-    ctx.fillStyle = 'rgba(13,12,29,0.82)';
-    ctx.fillRect(0, 0, VW, 34);
-    renderer.text(`${String(L.idx + 1).padStart(2, '0')} / ${course(L.mode.id).length}  ${L.def.name.toUpperCase()}`, 14, 18, 15, C.text, 'left');
-    const ld = save.levelDeaths[dkey(L.mode.id, L.idx)] || 0;
-    renderer.text(`deaths here ${ld}   total ${save.deaths}`, VW - 14, 18, 15, C.danger, 'right');
-    if (L.mode.drawHud) L.mode.drawHud(L, ctx, modeApi);
-
-    if (L.light) {
-      const warn = L.lightEnds && L.lightEnds - L.t < 0.45;
-      const col = warn ? C.spike : L.light === 'green' ? C.flag : C.danger;
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(VW / 2 - 74, 52, 7, 0, Math.PI * 2);
-      ctx.fill();
-      renderer.text(warn ? 'CHANGE!' : `${L.light.toUpperCase()} · ${L.light === L.go ? 'MOVE' : 'FREEZE'}`, VW / 2 + 12, 52, 15, col);
-    }
-
-    if (L.banner) {
-      let k = Math.min(1, L.banner.t * 6);
-      if (L.banner.life) k = Math.min(k, clamp((L.banner.life - L.banner.t) / 0.3, 0, 1));
-      ctx.fillStyle = `rgba(13,12,29,${0.6 * k})`;
-      ctx.fillRect(0, VH / 2 - 60, VW, 120);
-      renderer.text(L.banner.text, VW / 2, VH / 2 - 10, 54 * (0.6 + 0.4 * k), L.banner.color || C.portal);
-      if (L.banner.sub) renderer.text(L.banner.sub, VW / 2, VH / 2 + 34, 16, C.text, 'center', 'normal');
-    }
-    if (game.message) {
-      const m = game.message;
-      ctx.globalAlpha = clamp((1.6 - m.t) / 0.3, 0, 1);
-      renderer.text(m.text, VW / 2, 80, 26, C.danger);
-      ctx.globalAlpha = 1;
-    }
-    ctx.fillStyle = 'rgba(13,12,29,0.72)';
-    ctx.fillRect(0, VH - 22, VW, 22);
-    const hint = consoleInput.count ? consoleInput.hintPlay() : `${L.mode.hint} · R restart · ESC levels · M mute`;
-    renderer.text(hint, VW / 2, VH - 11, 12, 'rgba(232,230,240,0.68)', 'center', 'normal');
-    if (admin.unlock || admin.god || admin.speed !== 1) {
-      let tagStr = 'ADMIN:';
-      if (admin.unlock) tagStr += ' N skip';
-      if (admin.god) tagStr += (admin.unlock ? ' · ' : ' ') + 'GOD';
-      if (admin.speed !== 1) tagStr += (admin.unlock || admin.god ? ' · ' : ' ') + `${admin.speed}x`;
-      renderer.text(tagStr, 14, VH - 11, 12, C.danger, 'left');
-    }
-  }
-
-  let last = performance.now();
-  let acc = 0;
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      last = performance.now();
-      acc = 0;
-    }
+    if (game.state === 'name') { askName(); return; }
+    if (game.state === 'mode' && hitR(KBTN.mode, x, y)) { onKey('KeyP'); return; }
+    if (game.state === 'title') {
+      const i = TITLE_BTNS.findIndex((_, j) => hitR(titleBtn(j), x, y));
+      if (i >= 0) { game.tSel = i; onKey('Enter'); } else if (y > VH - 44 && x > VW - 120) onKey('Backquote');
+    } else if (game.state === 'settings') {
+      const i = SETTINGS.findIndex((_, j) => hitR(settingsRow(j), x, y));
+      if (i >= 0) { game.oSel = i; onKey('Enter'); } else if (y < 90) onKey('Escape');
+    } else if (game.state === 'admin') {
+      const i = Math.floor((y - ADMIN_ROW.top + ADMIN_ROW.h / 2) / ADMIN_ROW.h);
+      if (i >= 0 && i < ADMIN_ITEMS.length) { if (admin.sel !== i) admin.confirmReset = false; admin.sel = i; onKey('Enter'); }
+      else if (y < 90) onKey('Escape');
+    } else if (game.state === 'mode') {
+      const i = modeHit(x, y);
+      if (i >= 0) { game.modeSel = i; onKey('Enter'); }
+      else if (y > VH - 70) onKey('KeyL');
+      else if (y < 90) onKey('Escape');
+    } else if (game.state === 'select') {
+      const i = selectHit(x, y);
+      if (i >= 0 && i < game.unlocked()) { game.sel = i; updateSelectScroll(); onKey('Enter'); }
+      else if (y < 90) onKey('Escape');
+    } else if (game.state === 'cutscene') { if (x > VW - 150 && y < 36) onKey('Enter'); }
+    else if (game.state === 'play' && game.level && game.level.cine) onKey('Enter');
+    else if (game.state === 'end') onKey('Enter');
   });
+  cv.addEventListener('wheel', (e: WheelEvent) => {
+    if (game.state === 'select') {
+      e.preventDefault();
+      game.targetScrollY = clamp(game.targetScrollY + Math.sign(e.deltaY) * 60, 0, maxSelectScroll());
+    }
+  }, { passive: false });
 
+  // ---------------------------------------------------------------- main loop
+  function drawCut(c: NonNullable<Game['cut']>): void {
+    let img: HTMLCanvasElement;
+    try { img = CUT.render(c.s, c.t); } catch (e) { console.error(e); endCut(); return; }
+    G.frame(img);
+    c.s.overlay(c.t, null);
+    skipButton(c.t); // the skip button, top right, always there
+  }
+  let last = performance.now(), acc = 0;
   function frame(now: number): void {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -525,47 +389,48 @@ async function startGame(): Promise<void> {
     pollPads();
     if (game.state === 'play' && game.level) {
       acc += dt * admin.speed;
-      while (acc >= STEP) {
-        game.level.step(STEP);
-        acc -= STEP;
-      }
+      while (acc >= STEP) { game.level.step(STEP); acc -= STEP; }
     }
     stepParticles(dt);
-    if (game.message) {
-      game.message.t += dt;
-      if (game.message.t > 1.6) game.message = null;
-    }
+    updateFx(dt);
+    if (game.message) { game.message.t += dt; if (game.message.t > 1.6) game.message = null; }
+    if (game.state === 'cutscene' && game.cut) { game.cut.t += dt; if (game.cut.t >= game.cut.s.dur) endCut(); }
+    const L = game.level;
+    music.want(game.state === 'play' && L ? (L.bosses.some((b) => !b.dead) ? 'boss' + areaOf(game.idx) : 'area' + areaOf(game.idx)) : game.state === 'cutscene' && game.cut ? ({ intro: 'title', ending: 'ending' } as Record<string, string>)[game.cut.s.id] || 'area' + game.cut.s.id.slice(4) : game.state === 'end' ? 'win' : 'title');
 
-    renderer.beginFrame();
-    if (game.state === 'title') drawTitle(menuCtx, game.time);
-    else if (game.state === 'mode') drawMode(menuCtx, game.time);
-    else if (game.state === 'select') drawSelect(menuCtx);
-    else if (game.state === 'admin') drawAdmin(menuCtx, adminItems);
-    else if (game.state === 'play' && game.level) drawLevel(game.level as Level);
-    else drawEnd(menuCtx, game.time);
+    render();
+    const fire = game.state === 'play' && !!L && !!L.players[0].laser; // the touch FIRE button, only while you hold the lazer
+    if (fireBtn && fireBtn.hidden === fire) fireBtn.hidden = !fire;
     requestAnimationFrame(frame);
+  }
+  function render(): void {
+    const L = game.level;
+    G.begin();
+    if (game.state === 'title') drawTitle(game.time);
+    else if (game.state === 'mode') drawMode(game.time);
+    else if (game.state === 'select') drawSelect(game.time);
+    else if (game.state === 'admin') drawAdmin(game.time);
+    else if (game.state === 'knights') drawKnights(game.time);
+    else if (game.state === 'settings') drawSettings(game.time);
+    else if (game.state === 'name') drawName(game.time);
+    else if (game.state === 'play' && L) drawLevel(L);
+    else if (game.state === 'cutscene' && game.cut) drawCut(game.cut);
+    else drawEnd(game.time);
+    G.flush();
   }
   requestAnimationFrame(frame);
 
+  // deterministic hooks for automated tests (no effect on normal play)
   window.__ragebait = {
-    game,
-    save,
-    keys: ctl[0],
-    pressed: pressed[0],
-    ctl,
-    pressedAll: pressed,
-    pollPads,
-    consoleInput,
-    levels: LEVELS,
-    modes: GAME_MODES,
-    sim: 'wasm',
-    renderer: renderer.kind,
+    game, save, knights, key: onKey, useKnight, addKnight, deleteKnight, playCut,
+    keys: ctl[0], pressed: pressed[0], ctl, pressedAll: pressed, pollPads, consoleInput,
+    levels: LEVELS, modes: GAME_MODES, sim: 'wasm', renderer: 'webgl2', gfx: G,
+    // draw one frame now (the tests read its pixels)
+    draw: render,
     async preload(onlyMode?: ModeId | null, level1Based?: number | null) {
-      const modes: readonly ModeId[] = onlyMode ? [onlyMode] : GAME_MODES.map((m) => m.id);
       const jobs: Promise<LevelDef>[] = [];
-      for (const m of modes) {
+      for (const m of onlyMode ? [onlyMode] : GAME_MODES.map((q) => q.id)) {
         const list = course(m);
-        if (!list) continue;
         if (level1Based) jobs.push(loadLevel(m, level1Based - 1));
         else for (let i = 0; i < list.length; i++) jobs.push(loadLevel(m, i));
       }
@@ -573,14 +438,10 @@ async function startGame(): Promise<void> {
     },
     async load(i: number, mode: ModeId = 'single') {
       game.setMode(mode);
-      const def = course(mode)[i];
-      if (def && !def.build) await loadLevel(mode, i);
+      if (!course(mode)[i]?.build) await loadLevel(mode, i); // already loaded: starts right away (tests rely on it)
       game.start(i);
     },
-    step(n = 1) {
-      if (!game.level) return;
-      for (let i = 0; i < n; i++) game.level.step(STEP);
-    },
+    step(n = 1) { if (game.level) for (let i = 0; i < n; i++) game.level.step(STEP); },
     STEP,
   };
 }
