@@ -10,7 +10,10 @@
 
 <body>
   <div id="wrap">
-    <canvas id="game" aria-label="Master Baiter game"></canvas>
+    <div id="stage">
+      <canvas id="game" aria-label="Master Baiter game"></canvas>
+      <canvas id="hud" aria-hidden="true"></canvas>
+    </div>
   </div>
   <div id="touch" hidden>
     <div class="pad-left">
@@ -22,12 +25,7 @@
       <button data-key="jump" aria-label="Jump">&#9650;</button>
     </div>
   </div>
-  <script src="js/helpers.js"></script>
-  <script src="js/console.js"></script>
-  <script src="js/singles/mode.js"></script>
-  <script src="js/multi/mode.js"></script>
-  <script src="js/multi/chained/mode.js"></script>
-  <script src="js/game.js"></script>
+  <script type="module" src="/src/game.ts"></script>
 </body>
 
 </html>

@@ -1,127 +1,90 @@
-# MASTER BAITER
+# Master Baiter
 
-A minimalist troll platformer for the browser, in the spirit of the "rage game" genre.
-The goal is always the same: reach the glowing portal. The level does not want you to.
+A 2D browser platformer built to punish muscle memory. You walk toward the cyan portal and the floor drops out from under you. There are 120 levels split across three modes, running on a 120 Hz Rust simulation compiled to WebAssembly and drawn in a single WebGL2 pass.
 
-## Play
+Yes, putting Rust and WebGL2 behind a 960x540 block platformer is overkill. It also keeps tethered two-player physics and particle bursts flat at one draw call per frame, while the release `.wasm` binary sits around 85 KB raw (32 KB gzipped).
 
-No build step. Open `index.html` in a browser, or serve the folder:
+## Running it locally
+
+You need Node.js 22+ (the test script relies on `--experimental-strip-types`), Rust via `rustup` with the `wasm32-unknown-unknown` target, and `wasm-pack`. Your browser needs WebGL2 and WebAssembly too. If WebGL2 is unavailable, the canvas prints an error notice; there is no 2D software fallback.
+
+Install dependencies and compile the WASM package before starting the dev server, since Vite imports the generated glue from `src/sim/pkg/`:
 
 ```bash
-python3 -m http.server 8000
+npm install
+npm run build:wasm
+npm run dev
 ```
 
-then visit http://localhost:8000.
+For a production build into `dist/` and a full verification run:
 
-## Modes
+```bash
+npm run build       # wasm-pack (wasm-opt -Oz) + tsc --noEmit + vite build
+npm run preview     # serve dist/ locally through Vite
+npm run typecheck   # strict TypeScript check without emitting files
+npm test            # 130 Playwright Chromium checks against dist/
+```
 
-| Mode | Players | What happens |
-|------|---------|--------------|
-| Single player | 1 | You vs. the level. |
-| Multiplayer | 2, one keyboard or 2 controllers | Both players have to reach the portal. If either dies, both restart. |
-| Special | 2, one keyboard or 2 controllers | Shown as a mystery on the menu. When it starts, the players find out they're chained together: the chain is about 4 tiles long, a player standing on ground anchors a falling partner, and a dangling player can jump off the chain to climb back up. One player reaching the portal takes both through. |
+Two easy ways to trip yourself up here. Running `npm test` reads from `dist/`, so rebuild first whenever you change TypeScript or Rust code. And if you want to check the Rust crate on its own, run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` from the repo root.
 
-Each mode keeps its own level progress.
+## Game modes
+
+Every mode has 40 levels and keeps its own saved progress in `localStorage` under `ragebait.save.v1`.
+
+| Mode | Players | Rules |
+|------|---------|-------|
+| Single player | 1 | Reach the portal. Touch buttons appear automatically on touchscreens. |
+| Multiplayer | 2 | Both players have to reach the portal. If either dies, both restart. |
+| Special | 2 | Hidden behind a `?` card until you start level 1. Both players are chained together by a 4.2-tile tether, and one player reaching the portal pulls both through. |
+
+Both 2-player modes enforce a 3-strikes rule. Die three times on the same level and the game drops you back one stage, wiping your saved progress for that level. It also keeps a running shame tally for PINK and BLUE on the HUD so you always know who caused the reset.
+
+In Special mode, the chain runs through the physics solver. A grounded player anchors a partner dangling over a pit, and the dangling player can jump off the taut chain to climb back up. Or you can yank your friend straight into a saw blade. That happens more often.
 
 ## Controls
 
-| Action  | Single player | Player 1 (2-player modes) | Player 2 (2-player modes) |
-|---------|---------------|---------------------------|---------------------------|
-| Move    | ← → or A D    | A D                       | ← →                       |
-| Jump    | Space, ↑, W, Z (hold to jump higher) | W, Space | ↑ |
+Two players can share one keyboard or plug in two standard controllers.
 
-R restarts, Esc opens level select, M mutes. On the mode screen, L picks a level.
+| Action | Single player | Player 1 (PINK) | Player 2 (BLUE) |
+|--------|---------------|-----------------|-----------------|
+| Move | `←` `→` or `A` `D` | `A` `D` | `←` `→` |
+| Jump (hold for height) | `Space`, `↑`, `W`, `Z`, `K` | `W`, `Space`, `Z`, `K` | `↑` |
 
-` (backtick) on the title or mode screen opens the **admin panel**: play any level, unlock all, god mode, slow motion (1x / 0.5x / 0.25x), and reset save data. Its settings last for the session only; levels played with unlock-all on don't save progress, and N skips the current level.
-On touch devices, on-screen buttons appear for single player. Progress and death counts are saved in `localStorage`.
+Press `R` to restart (counts as a death in single player, resets cleanly in 2-player), `Esc` to open level select or back out of menus, `M` to mute audio, and `L` on the mode screen to jump straight to level select.
 
-### Controllers
+Pressing `` ` `` (backtick) on the title or mode screen opens the admin panel. You can also click the bottom-right corner of the title screen. Inside, you can jump to any stage, flip on god mode, slow the game down to `0.5x` or `0.25x`, toggle "unlock all" (`N` skips the current level while that is on), or erase your save. Admin settings vanish on reload, and clearing stages with "unlock all" on does not save progress.
 
-Standard gamepads work out of the box (`src/console.ts` -> `js/console.js`):
+### Gamepads
 
-- **Move**: Left stick or D-pad
-- **Jump / Confirm**: A / X / D-pad Up (Start also confirms in menus)
-- **Restart / Level select on mode screen**: Y / Select (Start opens level select during play; B goes back in menus)
-- **2-player**: Controller 1 controls Player 1, Controller 2 controls Player 2 (single player uses any connected controller)
-- **Prompts & haptics**: Detects Xbox, PlayStation (`DualShock` / `DualSense`), and Nintendo (`Switch` / `Joy-Con` / `Pro Controller`) controllers for matching HUD button prompts and triggers `dual-rumble` on deaths, wins, and chain snags when supported.
+Controller polling lives in [src/console.ts](src/console.ts) and uses the standard browser Gamepad API. Move with the left stick or D-pad, jump with A / X / D-pad Up, restart with Y or Select, and open level select with Start. In menus, A or Start confirms, B goes back, and Y opens level select from the mode screen.
 
-## Courses
+Single player reads input from any connected controller. In 2-player modes, controller 1 drives P1 and controller 2 drives P2. The HUD switches button prompts automatically when it spots Xbox, PlayStation (`DualShock` / `DualSense`), or Nintendo (`Switch` / `Joy-Con` / `Pro Controller`) hardware IDs, and sends `dual-rumble` haptics on deaths, wins, and chain snags when the browser exposes `vibrationActuator`.
 
-Each mode has its own **40-level course** (120 levels total) and keeps its own progress. Levels are lazy-loaded on demand as you play, with the next level preloaded in the background.
+## How it works
 
-**Single player**: classic trolls into endurance and mind-game gauntlets.
+Rust owns the 120 Hz simulation and vertex generation. TypeScript owns level scripts, input, audio, menus, and the WebGL2 draw call.
 
-| Levels | Tier | Highlights |
-|--------|------|------------|
-| 1–10 | Classics | Just Walk Right, Mind Your Step, Low Ceiling, Up Is Down, Commitment Issues, Wrong Way, Safe Spot, Behind You, Input Lag, The End |
-| 11–20 | Harder | Groundwork, Gravity Well, Saw Alley, Flip Flop, Mirror Maze, Thin Ice, The Betrayal, Crusher Gauntlet, Chaos Engine, The Reckoning |
-| 21–30 | Mind Games | Leap of Faith, Gotta Go Fast, Floor Is Lava, Short Hop, Nothing Here, Red Light, Elevator Pitch, Deja Vu, Lights Out, The Undoing |
-| 31–40 | Finals | Laser Tag, Ladder Lie, Glass Floor, Gravity Pinball, Shrink Ray, Strobe Light, Double Cross, Sawtooth, Crumble Tower, Final Exam |
+`crates/ragebait-sim/` holds the simulation crate:
 
-**Multiplayer**: co-op puzzles with stacked trolls. Both players must enter the portal.
+- `src/physics.rs` and `src/chain.rs` step moving platforms, crate pushing, mimics, crushers, player kinematics, and the 4.2-tile chain solver inside WASM linear memory.
+- `src/particles.rs` stores particles in a fixed-capacity struct-of-arrays pool so bursts do not allocate on the heap.
+- `src/render.rs` packs the whole frame into one interleaved triangle buffer (background grid, blocks, SDF glow portals, lasers, pads, saws, chain links, players, particles, and darkness spotlight).
+- `src/lib.rs` and `src/types.rs` export the `wasm-bindgen` API and a single pointer table so TypeScript can read linear memory directly.
 
-| Levels | Tier | Highlights |
-|--------|------|------------|
-| 1–10 | Co-op Basics | Hold The Door, Boost, Angry Plate, Two Keys, Going Up, Two Lanes, Weight Limit, Swap Meet, Crate Expectations, Trust Issues |
-| 11–20 | Harder Co-op | Hot Potato, Switcheroo, Chain Reaction, Gravity Split, Detonator, The See-Saw, Mimic City, Rope-a-Dope, The Big Push, No Way Out |
-| 21–40 | Co-op Gauntlet | Laser Gate, Ladder Boost, Crate Relay, Double Lift, Speed Trap, Mirror Twins, Ceiling Walk, False Floor, Crusher Tag, Red Light Duo, Swap Elevator, Mimic Gauntlet, Headstack Hotel, Lag Swap, Split Lanes II, Bridge Collapse, Trapdoor Relay, Fakeout Plaza, Twin Saws, Co-op Finale |
+On the TypeScript side, `index.html` boots [src/game.ts](src/game.ts), which registers the three modes and runs the fixed-timestep accumulator. [src/sim/bridge.ts](src/sim/bridge.ts) wraps the WASM pointer table in typed-array views (`Float64Array`, `Float32Array`, `Uint32Array`) and dispatches simulation events like kills and chain snags back to level scripts.
 
-**Special (chained)**: built around the tether. One player reaching the portal takes both through.
+Rendering uses two stacked canvases in [src/renderer.ts](src/renderer.ts). The bottom WebGL2 canvas draws the Rust vertex buffer in one `drawArrays` call, while the transparent 2D `<canvas id="hud">` on top draws menus, HUD counters, death taunts, and level text (clipped to the spotlight circle during darkness levels so text stays hidden in the dark).
 
-| Levels | Tier | Highlights |
-|--------|------|------------|
-| 1–10 | Chained Basics | Tethered, Haul, Counterweight, Lift Together, Leash, Weight Limit, Up Is Down (Together), Lift Off, Crumble Run, The End (Together) |
-| 11–20 | Harder Chained | Short Leash, Tandem Vault, Inverse Tether, Guillotine Run, Slipknot, Fragile Unity, Twin Hazards, The Chasm Swing, Chaos Bond, Eternal Bond |
-| 21–40 | Chained Gauntlet | Tug of War, Pendulum Pit, Chain Ladder, Anchor Drop, Bungee Bounce, Speed Chain, Snag Alley, Crate Tether, Red Light Chain, Elevator Snap, Crusher Chain, Double Invert, Head Haul, Glass Chain, Gravity Zigzag, Saw Sandwich II, Lag Tether, Flip Chase, Rising Tether, Bound Forever |
+Levels live in `src/singles/levels/`, `src/multi/levels/`, and `src/special/levels/` (40 `.ts` files each). Vite code-splits every level into its own lazy chunk via `import.meta.glob`, and [src/game.ts](src/game.ts) preloads the next level in the background once you enter the current one. Audio synthesis sits in [src/audio.ts](src/audio.ts) using Web Audio with pre-baked noise buffers, and [src/save.ts](src/save.ts) validates `localStorage` JSON on boot so corrupted saves reset to defaults on startup.
 
-## Punishment (2-player modes)
+## Tests
 
-- **3 strikes:** three deaths in one level send you back a level and delete that level's unlock.
-- **Blame:** every death names the player who died ("BLUE is the weak link.").
-- **Shame scoreboard:** a running PINK vs. BLUE death count for each mode, shown on the HUD.
-- **Level-end mockery:** whoever died more in a level gets roasted on the "level complete" screen.
+[tests/solve.ts](tests/solve.ts) serves `dist/` on a local `127.0.0.1` HTTP server, launches headless Playwright Chromium, and runs scripted bots through all 120 levels via `window.__ragebait`. That totals 130 checks: 120 level clears, three post-death alternate-route runs, plus checks for spawn safety, idle/restart/fake-door behavior, lazy level chunks, active WASM and WebGL2 backends, HTTP path-traversal blocking, 3-strikes reset, admin toggles, darkness text clipping, and corrupt save recovery.
 
-## Co-op mechanics
+You can filter a run to one course or a single 1-based level when debugging a stage:
 
-- **Plates and gates**: colored plates open blocks with matching colored dots.
-- **Crates**: push them, stand on them, drop them on plates, or drop them on your partner.
-- **Stacking**: players can stand on each other's heads.
-- **Chain (Special)**: the chain is about 4 tiles long, but levels shrink and stretch it. A player standing on ground anchors a falling partner, a dangling player can jump off the chain, and walking away hauls your partner up a wall. If the chain touches popped spikes or a saw, it snags and yanks you both.
-- **Mimic crates**: touch one and it grows spikes, then crumbles away.
-- **Rule changes**: the screen can mirror or flip upside down, players can swap places, controls can swap.
-
-## Project layout
-
-- `index.html`, `style.css`: page shell and touch controls (runs directly with no build step required using the compiled `js/` files)
-- `package.json`, `tsconfig.json`: TypeScript toolchain (`strict` mode, `module: "none"`, outputs `src/` -> `js/`) and npm scripts
-- `src/`: TypeScript sources (`types.d.ts`, `helpers.ts`, `console.ts`, `game.ts`, and `singles/mode.ts`, `multi/mode.ts`, `multi/chained/mode.ts`)
-- `js/helpers.js`: compiled level API docs, mode/level registry (`registerMode`, `defineLevel`), and shared trap helpers
-- `js/console.js`: compiled gamepad/console controller input, family-aware HUD prompts (Xbox / PlayStation / Nintendo), and rumble support
-- `js/game.js`: compiled core engine (physics, collision, rendering, audio, menus, lazy level loader)
-- `js/singles/mode.js`, `js/singles/levels/`: single-player mode and 40 lazy-loaded level files
-- `js/multi/mode.js`, `js/multi/levels/`: multiplayer mode and 40 lazy-loaded level files
-- `js/multi/chained/mode.js`, `js/multi/chained/levels/`: chained ("special") mode and 40 lazy-loaded level files
-- `tests/solve.js`: Playwright bot (with Node VM fallback) that verifies lazy loading, gamepad/console support, edge cases, and solvability across all 120 levels (`npm test`, or `node tests/solve.js multi 3` for one level)
-
-### Development scripts
-
-- `npm run typecheck`: run strict TypeScript typechecking (`tsc --noEmit`)
-- `npm run build`: compile `src/**/*.ts` into `js/`
-- `npm test`: run the full Playwright verification suite (`node tests/solve.js`)
-
-## Making levels
-
-Levels are small scripts on a 32 x 18 tile grid. Traps are just triggers:
-
-```js
-defineLevel('single', 1, (L) => {
-  L.spawn(2, 15);
-  L.block(0, 15, 32, 3);                           // floor
-  const s = L.spike(14, 15, 2, 'up', { hidden: true });
-  L.on(() => L.px > 12, () => s.pop());            // spikes pop when you get close
-  const d = L.door(28, 15);
-  L.on(() => L.near(d, 3), () => L.moveDoor(d, 3, 15, 40)); // portal flees
-});
+```bash
+node --experimental-strip-types tests/solve.ts multi 3
 ```
 
-Add level files under `js/singles/levels/`, `js/multi/levels/`, or `js/multi/chained/levels/` and register them in the corresponding mode manifest (`src/singles/mode.ts`, `src/multi/mode.ts`, or `src/multi/chained/mode.ts`). Run `npm run build`, update the bot policy in `tests/solve.js`, and run `npm test`.
+If a level script breaks after a physics tweak, the bot catches it immediately. That proves every stage is beatable. Enjoyable at 2 a.m. is between you and level 29.

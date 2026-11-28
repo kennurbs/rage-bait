@@ -1,6 +1,9 @@
-(() => {
-  'use strict';
+import { registerMode } from '../helpers';
+import type { LevelBuild, LevelRuntime, ModeApi } from '../types';
 
+const loaders = import.meta.glob<{ default: LevelBuild }>('./levels/*.ts');
+
+export function registerSinglesMode(): void {
   registerMode({
     id: 'single',
     name: 'SINGLE PLAYER',
@@ -8,55 +11,55 @@
     players: 1,
     hint: '←/→ or A/D move · SPACE / ↑ / W jump',
     endSub: 'for real this time.',
-    dir: 'js/singles/levels',
+    loaders,
     levels: [
-      ['01-just-walk-right.js', 'Just Walk Right'],
-      ['02-mind-your-step.js', 'Mind Your Step'],
-      ['03-low-ceiling.js', 'Low Ceiling'],
-      ['04-up-is-down.js', 'Up Is Down'],
-      ['05-commitment-issues.js', 'Commitment Issues'],
-      ['06-wrong-way.js', 'Wrong Way'],
-      ['07-safe-spot.js', 'Safe Spot'],
-      ['08-behind-you.js', 'Behind You'],
-      ['09-input-lag.js', 'Input Lag'],
-      ['10-the-end.js', 'The End'],
-      ['11-groundwork.js', 'Groundwork'],
-      ['12-gravity-well.js', 'Gravity Well'],
-      ['13-saw-alley.js', 'Saw Alley'],
-      ['14-flip-flop.js', 'Flip Flop'],
-      ['15-mirror-maze.js', 'Mirror Maze'],
-      ['16-thin-ice.js', 'Thin Ice'],
-      ['17-the-betrayal.js', 'The Betrayal'],
-      ['18-crusher-gauntlet.js', 'Crusher Gauntlet'],
-      ['19-chaos-engine.js', 'Chaos Engine'],
-      ['20-the-reckoning.js', 'The Reckoning'],
-      ['21-leap-of-faith.js', 'Leap of Faith'],
-      ['22-gotta-go-fast.js', 'Gotta Go Fast'],
-      ['23-floor-is-lava.js', 'Floor Is Lava'],
-      ['24-short-hop.js', 'Short Hop'],
-      ['25-nothing-here.js', 'Nothing Here'],
-      ['26-red-light.js', 'Red Light'],
-      ['27-elevator-pitch.js', 'Elevator Pitch'],
-      ['28-deja-vu.js', 'Deja Vu'],
-      ['29-lights-out.js', 'Lights Out'],
-      ['30-the-undoing.js', 'The Undoing'],
-      ['31-laser-tag.js', 'Laser Tag'],
-      ['32-ladder-lie.js', 'Ladder Lie'],
-      ['33-glass-floor.js', 'Glass Floor'],
-      ['34-gravity-pinball.js', 'Gravity Pinball'],
-      ['35-shrink-ray.js', 'Shrink Ray'],
-      ['36-strobe-light.js', 'Strobe Light'],
-      ['37-double-cross.js', 'Double Cross'],
-      ['38-sawtooth.js', 'Sawtooth'],
-      ['39-crumble-tower.js', 'Crumble Tower'],
-      ['40-final-exam.js', 'Final Exam'],
+      ['01-just-walk-right.ts', 'Just Walk Right'],
+      ['02-mind-your-step.ts', 'Mind Your Step'],
+      ['03-low-ceiling.ts', 'Low Ceiling'],
+      ['04-up-is-down.ts', 'Up Is Down'],
+      ['05-commitment-issues.ts', 'Commitment Issues'],
+      ['06-wrong-way.ts', 'Wrong Way'],
+      ['07-safe-spot.ts', 'Safe Spot'],
+      ['08-behind-you.ts', 'Behind You'],
+      ['09-input-lag.ts', 'Input Lag'],
+      ['10-the-end.ts', 'The End'],
+      ['11-groundwork.ts', 'Groundwork'],
+      ['12-gravity-well.ts', 'Gravity Well'],
+      ['13-saw-alley.ts', 'Saw Alley'],
+      ['14-flip-flop.ts', 'Flip Flop'],
+      ['15-mirror-maze.ts', 'Mirror Maze'],
+      ['16-thin-ice.ts', 'Thin Ice'],
+      ['17-the-betrayal.ts', 'The Betrayal'],
+      ['18-crusher-gauntlet.ts', 'Crusher Gauntlet'],
+      ['19-chaos-engine.ts', 'Chaos Engine'],
+      ['20-the-reckoning.ts', 'The Reckoning'],
+      ['21-leap-of-faith.ts', 'Leap of Faith'],
+      ['22-gotta-go-fast.ts', 'Gotta Go Fast'],
+      ['23-floor-is-lava.ts', 'Floor Is Lava'],
+      ['24-short-hop.ts', 'Short Hop'],
+      ['25-nothing-here.ts', 'Nothing Here'],
+      ['26-red-light.ts', 'Red Light'],
+      ['27-elevator-pitch.ts', 'Elevator Pitch'],
+      ['28-deja-vu.ts', 'Deja Vu'],
+      ['29-lights-out.ts', 'Lights Out'],
+      ['30-the-undoing.ts', 'The Undoing'],
+      ['31-laser-tag.ts', 'Laser Tag'],
+      ['32-ladder-lie.ts', 'Ladder Lie'],
+      ['33-glass-floor.ts', 'Glass Floor'],
+      ['34-gravity-pinball.ts', 'Gravity Pinball'],
+      ['35-shrink-ray.ts', 'Shrink Ray'],
+      ['36-strobe-light.ts', 'Strobe Light'],
+      ['37-double-cross.ts', 'Double Cross'],
+      ['38-sawtooth.ts', 'Sawtooth'],
+      ['39-crumble-tower.ts', 'Crumble Tower'],
+      ['40-final-exam.ts', 'Final Exam'],
     ],
 
     onDoor(L: LevelRuntime): void {
       L.win();
     },
 
-    onKill(L: LevelRuntime, _p: Player, api: ModeApi): void {
+    onKill(L: LevelRuntime, _p, api: ModeApi): void {
       api.game.message = { text: api.pick(api.DEATH_LINES), t: 0 };
       L.wait(0.75, () => api.game.restart());
     },
@@ -74,8 +77,8 @@
       ctx.translate(cx, ay);
       ctx.scale(1.6, 1.6);
       ctx.translate(-cx, -ay);
-      drawPlayer({ idx: 0, x: cx / TILE - 0.4, y: py - P.h - bob, w: P.w, h: P.h, sx: 1, sy: 1, face: 1 }, { g: 1, invert: false });
+      drawPlayer(ctx, { idx: 0, x: cx / TILE - 0.4, y: py - P.h - bob, w: P.w, h: P.h, sx: 1, sy: 1, face: 1 }, { g: 1, invert: false });
       ctx.restore();
     },
   });
-})();
+}
