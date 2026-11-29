@@ -19,5 +19,8 @@ COPY --from=wasm /app/src/sim/pkg ./src/sim/pkg
 RUN npm run typecheck && npx vite build
 
 FROM nginx:alpine
+ENV PORT=80
+RUN mkdir -p /etc/nginx/templates \
+  && printf 'server {\n  listen ${PORT};\n  listen [::]:${PORT};\n  root /usr/share/nginx/html;\n  index index.html;\n}\n' > /etc/nginx/templates/default.conf.template
 COPY --from=web /app/dist /usr/share/nginx/html
 EXPOSE 80
