@@ -1,0 +1,21 @@
+{
+  "name": "master-baiter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build:wasm": "wasm-pack build crates/ragebait-sim --target web --release --out-dir ../../src/sim/pkg",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run build:wasm && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types tests/solve.ts"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "typescript": "^5.7.0",
+    "vite": "^6.2.0"
+  },
+  "dependencies": {
+    "three": "0.159.0"
+  }
+}
