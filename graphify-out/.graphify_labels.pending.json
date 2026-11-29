@@ -22,13 +22,13 @@
   "20": "package.json",
   "21": "MASTER BAITER",
   "22": "MenuCtx",
-  "23": "gfx.ts",
+  "23": "art.ts",
   "24": ".kill",
   "25": "Rect",
   "26": "shot.mjs",
   "27": "build-fx.mjs",
   "28": "flyUpdate",
-  "29": ".step",
+  "29": "draw.ts",
   "30": "compare.mjs",
   "31": "BOSSES",
   "32": "Block",
@@ -43,6 +43,8 @@
   "41": "36-strobe-light.ts",
   "42": "GameRef",
   "43": "Saw",
-  "44": "fx-data.ts",
-  "45": "ragebait-sim"
+  "44": "SfxApi",
+  "45": "ragebait-sim",
+  "46": "Player",
+  "47": "27-elevator-pitch.ts"
 }

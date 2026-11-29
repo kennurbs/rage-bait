@@ -25,6 +25,13 @@ npm run preview      # serve dist/
 
 The Rust crate on its own: `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings`.
 
+With Docker (builds WASM and static assets, serves on port 8080):
+
+```bash
+docker build -t master-baiter .
+docker run --rm -p 8080:80 master-baiter
+```
+
 ## Modes
 
 | Mode | Players | What happens |
