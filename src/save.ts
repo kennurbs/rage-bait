@@ -59,7 +59,9 @@ export function loadSave(id = 0): SaveData {
     shame: { multi: pair(sh.multi), special: pair(sh.special) },
     best,
     causes: counts(o.causes),
-    seen: counts(o.seen),
+    // boss intros seen this session: never restored, so a boss's intro, tour and guide play the first time you enter
+    // its level after loading the game (kept for good, a knight that had met a boss never saw them again)
+    seen: {},
   };
 }
 

@@ -26,18 +26,27 @@ export const Cutscenes = (() => {
 
   // ---------------------------------------------------------------- posterize + dither pass
   const target = new THREE.WebGLRenderTarget(W, H, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  target.depthTexture = new THREE.DepthTexture(W, H);
   const post = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const postMat = new THREE.ShaderMaterial({
-    uniforms: { tex: { value: target.texture }, levels: { value: 9 }, fade: { value: 1 } },
+    uniforms: { tex: { value: target.texture }, dep: { value: target.depthTexture }, levels: { value: 9 }, fade: { value: 1 }, outline: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    // outline (a scene's userData.outline): a dark pixel just outside anything within 70 tiles that stands
+    // well in front of what's behind it. lin() undoes CAM()'s depth (near 0.1, far 300).
     fragmentShader: `
-      uniform sampler2D tex; uniform float levels; uniform float fade; varying vec2 vUv;
+      uniform sampler2D tex; uniform sampler2D dep; uniform float levels; uniform float fade; uniform float outline; varying vec2 vUv;
       float b2(vec2 p) { return mod(2.0 * p.x + 3.0 * p.y, 4.0); }
       float bayer(vec2 p) { p = mod(p, 4.0); return (4.0 * b2(mod(p, 2.0)) + b2(floor(p / 2.0)) + 0.5) / 16.0; }
+      float lin(vec2 uv) { return 30.0 / (300.0 - texture2D(dep, uv).x * 299.9); }
       void main() {
         vec3 c = texture2D(tex, vUv).rgb * fade;
         float d = bayer(floor(vUv * vec2(${W}.0, ${H}.0))) - 0.5;
         c = floor(c * levels + d * 0.7 + 0.5) / levels;
+        if (outline > 0.0) {
+          vec2 e = vec2(1.0 / ${W}.0, 0.0), f = vec2(0.0, 1.0 / ${H}.0);
+          float n = min(min(lin(vUv + e), lin(vUv - e)), min(lin(vUv + f), lin(vUv - f)));
+          if (n < 70.0 && n < lin(vUv) * 0.8) c = vec3(0.05, 0.03, 0.06) * fade;
+        }
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -143,10 +152,10 @@ export const Cutscenes = (() => {
   // ---------------------------------------------------------------- the castle (title + intro)
   function castleWorld() {
     const scene = new THREE.Scene();
-    scene.background = col('#2a1838');
-    scene.fog = new THREE.Fog(0x2a1838, 40, 130);
+    scene.background = col('#1c1c39'); scene.userData.outline = 1;
+    scene.fog = new THREE.Fog(0x1c1c39, 40, 130);
     scene.add(new THREE.HemisphereLight(0x8a7ab8, 0x1a1020, 0.85));
-    const moon = new THREE.DirectionalLight(0xc8c0ff, 0.55); moon.position.set(-30, 40, 20); scene.add(moon);
+    const moon = new THREE.DirectionalLight(0xc8c0ff, 0.95); moon.position.set(-30, 40, 20); scene.add(moon);
     const sun = new THREE.DirectionalLight(0xff8a50, 0.45); sun.position.set(40, 8, -30); scene.add(sun);
     const s = builder(11), gl = builder(12), sky = builder(13), r = rng(3);
     // ground, a path up to the gate, far hills
@@ -157,9 +166,9 @@ export const Cutscenes = (() => {
     // walls with crenellations
     const stone = (x, y, z, w, h, d) => {
       for (let yy = 0; yy < h; yy += 0.5) for (let xx = 0; xx < w; xx += 1) for (let zz = 0; zz < d; zz += 1)
-        s.box(x + xx + ((yy * 2) % 2 ? 0.5 : 0) * (d < 2 ? 1 : 0), y + yy, z + zz, Math.min(1, w - xx), 0.5, Math.min(1, d - zz), r() < 0.15 ? '#3a3440' : '#4a4352', 0.15);
+        s.box(x + xx + ((yy * 2) % 2 ? 0.5 : 0) * (d < 2 ? 1 : 0), y + yy, z + zz, Math.min(1, w - xx), 0.5, Math.min(1, d - zz), r() < 0.1 ? '#6a6078' : '#8a8098', 0.06);
     };
-    const cren = (x, z, w, d, y) => { for (let i = 0; i < Math.max(w, d); i += 2) s.box(w > d ? x + i : x, y, w > d ? z : z + i, 1, 0.8, 1, '#56505e', 0.1); };
+    const cren = (x, z, w, d, y) => { for (let i = 0; i < Math.max(w, d); i += 2) s.box(w > d ? x + i : x, y, w > d ? z : z + i, 1, 0.8, 1, '#a49ab4', 0.04); };
     stone(-12, 0, -1, 10.5, 7, 1); stone(1.5, 0, -1, 10.5, 7, 1); stone(-1.5, 4, -1, 3, 3, 1);   // front wall with the gate hole
     stone(-12, 0, -17, 24, 7, 1); stone(-12, 0, -17, 1, 7, 16); stone(11, 0, -17, 1, 7, 16);
     cren(-12, -1, 24, 1, 7); cren(-12, -17, 24, 1, 7); cren(-12, -17, 1, 16, 7); cren(11, -17, 1, 16, 7);
@@ -464,7 +473,7 @@ export const Cutscenes = (() => {
     make(id, o) { const s = SCENES[id](o); s.id = id; return s; },
     render(s, t) {
       s.update(t);
-      renderer.setRenderTarget(target); renderer.render(s.scene, s.cam);
+      postMat.uniforms.outline.value = s.scene.userData.outline ? 1 : 0; renderer.setRenderTarget(target); renderer.render(s.scene, s.cam);
       renderer.setRenderTarget(null); renderer.render(post, postCam);
       return renderer.domElement;
     },

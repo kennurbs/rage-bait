@@ -144,15 +144,7 @@ function paintBg(n: number): HTMLCanvasElement {
         }
       }
     }
-    if (n === 3) { // molten: lava falls far back, glowing cracks, heat from below
-      for (const lx of [60, 300]) {
-        for (let y = 0; y < c.H; y++) {
-          for (let i = 0; i < 9; i++) {
-            const k = dith(lx + i, y) < 0.5 + 0.3 * Math.sin((y + i * 3) / 5) ? '#ff8a2a' : '#c8401a';
-            c.px(lx + i, y, i === 0 || i === 8 ? '#701a14' : k, 0.55);
-          }
-        }
-      }
+    if (n === 3) { // molten: glowing cracks, heat from below (no lava falls: in the Mimic's arena they're a hazard)
       for (let y = 120; y < c.H; y++) for (let x = 0; x < c.W; x++) if (dith(x, y) < (y - 120) / 220) c.add(x, y, '#ff4a10', 0.15);
       for (const [x0, y0] of [[140, 30], [400, 40], [230, 90], [20, 60]]) {
         let x = x0;

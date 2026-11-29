@@ -579,12 +579,26 @@ impl SimEngine {
             r(self, l + 1.0 + s * 2.0, 0.0, 3.0, 1.0, OUTLINE);
             r(self, l + w - 4.0 - s * 2.0, 0.0, 3.0, 1.0, OUTLINE);
         }
-        if self.player_flag(i, PF_PARRY) {
-            // the sword on its back
-            let bx = if look < 0.0 { w + l } else { l - 3.0 };
-            r(self, bx, t - 4.0, 3.0, 10.0, OUTLINE);
-            r(self, bx + 1.0, t - 3.0, 1.0, 7.0, rgb(0xc8c4d0));
-            r(self, bx, t + 3.0, 3.0, 1.0, rgb(0xffd23f));
+        if self.player_flag(i, PF_SHIELD) {
+            // the shield's barrier: an art-pixel ring round the knight, a glint going round it (as in draw.ts)
+            use std::f64::consts::{PI, TAU};
+            let glint = (lt * 3.0) % TAU;
+            let dot = |e: &mut SimEngine, x: f64, y: f64| {
+                let d = (y.atan2(x) - glint + PI).rem_euclid(TAU) - PI;
+                r(e, x, y - 8.0, 1.0, 1.0, if d.abs() < 0.15 { WHITE } else { rgba(0x9ad8ff, 0.75) });
+            };
+            for a in -10i32..=10 {
+                let b = f64::from(100 - a * a).sqrt().round() as i32;
+                let (af, bf) = (f64::from(a), f64::from(b));
+                if a.abs() <= b {
+                    dot(self, af, bf);
+                    dot(self, af, -bf);
+                }
+                if a.abs() < b {
+                    dot(self, bf, af);
+                    dot(self, -bf, af);
+                }
+            }
         }
         self.alpha = 1.0;
     }

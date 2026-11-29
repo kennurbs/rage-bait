@@ -46,7 +46,7 @@ pub const PF_DEAD: u32 = 1 << 4;
 pub const PF_DONE: u32 = 1 << 5;
 pub const PF_TAUT: u32 = 1 << 6;
 pub const PF_AIR_JUMP: u32 = 1 << 7; // the feather's jump is still unused
-pub const PF_PARRY: u32 = 1 << 8; // carrying the sword (drawing only)
+pub const PF_SHIELD: u32 = 1 << 8; // the shield's barrier is up (drawing only)
 
 pub const BLOCK_STRIDE: usize = 20;
 pub const B_X: usize = 0;

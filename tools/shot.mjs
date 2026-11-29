@@ -11,7 +11,7 @@
 //   cut=intro|area1|area2|area3|ending&t=SECONDS[&mode=...]   a cutscene frame
 //   win=N[&mode=...]   finish level N and log where the game goes next (FLOW ...)
 //   seen=1 skip the boss intros   defeat=1[&t=SECONDS] a boss's defeat cutscene   qte=strike|mash a quick-time prompt
-//   lose=1 lose a boss run's last life (the GAME OVER screen)
+//   lose=1 lose a boss run's last life (the GAME OVER screen)   guide=1[&t=SECONDS] a boss's guide, held at that moment
 //   state=knights&knights=1[&tab=0-3]   the leaderboard with demo knights (in memory only)
 //   touch=1 show the touch buttons   calm=1 reduce flashing
 import { writeFileSync } from 'node:fs';
@@ -76,6 +76,7 @@ await page.evaluate(async (q) => {
   if (q.qte === 'strike') L.startQte({ keys: ['left', 'jump', 'right', 'right'], time: 1.6, label: 'STRIKE!' });
   if (q.qte === 'mash') { L.startQte({ mash: 9, time: 1.45, label: 'BREAK FREE!' }); L.qte.n = 4; }
   if (q.qte) { L.qte.i = q.qte === 'strike' ? 1 : 0; L.qte.t = 0.6; }
+  if (q.guide) { L.openGuide(true); const t = +(q.t || 1); Object.defineProperty(L.guide, 't', { get: () => t, set() {} }); }
 }, q);
 await page.waitForTimeout(Number(process.env.BUDGET || 2500));
 await page.screenshot({ path: out });

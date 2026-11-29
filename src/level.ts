@@ -70,8 +70,9 @@ export interface LevelEnv {
 }
 
 export const GAME_OVER_GRACE = 0.4; // seconds the GAME OVER screen ignores retry presses
-export const QTE_GRACE = 0.35; // seconds a sequence QTE ignores held/stray keys before accepting input
+export const QTE_GRACE = 0.8; // seconds a sequence QTE waits (GET READY, keys ignored) while the camera zooms in
 export const GUIDE_GRACE = 0.25; // seconds a boss guide ignores confirm presses after opening
+export const QTE_SAFE = 1.2; // seconds the knight blinks after any QTE (nothing hurts it), so the boss can't hit it straight away
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)];
 export const overlap = (a: Rect, b: Rect): boolean =>
@@ -84,7 +85,7 @@ function makePlayer(x: number, floorY: number, idx: number): Player {
     idx, x, y: floorY - P.h, w: P.w, h: P.h, vx: 0, vy: 0, face: 1,
     grounded: false, ground: null, onP: null, lastDx: 0, coy: 0, buf: 0, hang: 0, jumping: false, cut: false, lagged: false,
     dead: false, done: false, taut: false, sx: 1, sy: 1,
-    hurtT: 0, djT: 0, airJump: false, laser: null, parry: false, safe: null,
+    hurtT: 0, djT: 0, airJump: false, laser: null, shield: false, safe: null,
   };
 }
 
@@ -116,6 +117,8 @@ export class Level {
   guide: { bossId: string; name: string; t: number; first: boolean } | null = null;
   qte: Obj | null = null;
   qteFx: Obj | null = null;
+  zoom = 0; // 0..1: how far the camera is zoomed in on a quick-time event (draw.ts)
+  cam: { x: number; y: number; k: number } | null = null; // the arena tour's camera: focus (tiles) and zoom 0..1
   beam: Obj | null = null;
   freezeT = 0;
   wind = 0;
@@ -347,7 +350,7 @@ export class Level {
     this.marks.push(m);
     return m;
   }
-  // a pickup centred on (x, y): heart (+1 life), boots (speed), sword (parries one hit), feather (double jump),
+  // a pickup centred on (x, y): heart (+1 life), boots (speed), shield (a barrier that blocks one hit), feather (double jump),
   // candle (more light), laser (one shot: its aim sweeps until you press DOWN). o.fake: looks the same but bites
   // ('bite'), curses your boots ('slow'), flips your controls ('invert') or snuffs the light ('dark'); only the real
   // ones sparkle. o.life: it fades after that many seconds.
@@ -370,7 +373,7 @@ export class Level {
     sfx.reveal();
     if (k.type === 'heart') { this.lives = Math.min(MAX_LIVES, this.lives + 1); this.say('+1 life'); }
     else if (k.type === 'boots') { this.boostT = 5; this.curseT = 0; this.say('speed!'); }
-    else if (k.type === 'sword') { p.parry = true; this.say('parry ready'); }
+    else if (k.type === 'shield') { p.shield = true; this.say('shield up'); }
     else if (k.type === 'feather') { p.djT = 8; p.airJump = true; this.say('double jump'); }
     else if (k.type === 'candle') { this.lightT = 9; this.say('more light'); }
     else if (k.type === 'laser') { p.laser = { a: -Math.PI / 2, dir: 1 }; this.say('THE LAZER! press DOWN'); }
@@ -386,7 +389,6 @@ export class Level {
   }
   markSeen(id: string): void {
     this.env.save.seen[id] = 1;
-    this.env.persist();
   }
   // Quick-time event for player 1: o.keys = a sequence of 'left' | 'right' | 'jump' to press within o.time
   // (a wrong key fails it), or o.mash = how many jumps to mash within o.time. The world runs at o.slow
@@ -396,7 +398,7 @@ export class Level {
     const grace = o.grace !== undefined ? o.grace : o.mash ? 0 : QTE_GRACE;
     pressed[0].delete('jump');
     this.qte = {
-      keys: o.keys || null, mash: o.mash || 0, i: 0, n: 0, t: -grace, time: o.time, slow: o.slow === undefined ? 0.12 : o.slow,
+      keys: o.keys || null, mash: o.mash || 0, i: 0, n: 0, t: -grace, grace, time: o.time, slow: o.slow === undefined ? 0.12 : o.slow,
       label: o.label || '', onWin: o.onWin, onFail: o.onFail, prev: { left: ctl[0].left, right: ctl[0].right },
     };
     sfx.reveal();
@@ -412,6 +414,7 @@ export class Level {
     q.prev = { left: c.left, right: c.right };
     q.t += dt;
     if (q.t < 0) return;
+    if (q.t - dt < 0 && q.grace) sfx.reveal(); // GO
     let res: string | null = null;
     for (const k of keys) {
       if (q.mash) {
@@ -438,6 +441,9 @@ export class Level {
       sfx.trap();
       if (q.onFail) q.onFail();
     }
+    // after the callbacks: a failed grab's hit has to land first (hurt() then blinks 1.6 s anyway)
+    const p = this.players[0];
+    if (!this.over && p && !p.dead) p.hurtT = Math.max(p.hurtT || 0, QTE_SAFE);
   }
   // An in-level cutscene: s = { dur, update(t, dt), overlay(t, ui), end() }. The world holds still while the
   // script moves the boss and the knight. JUMP, ENTER, ESC or a tap skips it after half a second.
@@ -591,6 +597,7 @@ export class Level {
   // ---- simulation
   step(dt: number): void {
     const { ctl, pressed, admin } = this.env;
+    this.zoom = clamp(this.zoom + (this.qte ? dt / 0.3 : -dt / 0.25), 0, 1);
     if (this.cine) {
       const c = this.cine;
       c.t += dt;
@@ -743,9 +750,9 @@ export class Level {
     if (this.over || !p || this.cine || this.guide) return;
     if (admin.god && cause !== 'fell' && cause !== 'restart') return;
     let runLost = false;
-    if (this.lives > 0 && cause !== 'restart') { // a boss fight: a hit costs a life (or the sword), the last one ends the run
+    if (this.lives > 0 && cause !== 'restart') { // a boss fight: a hit costs a life (or the shield), the last one ends the run
       if (p.hurtT > 0 && cause !== 'fell') return;
-      if (p.parry && cause !== 'fell') return this.parried(p, src);
+      if (p.shield && cause !== 'fell') return this.blocked(p, src);
       if (this.lives > 1) return this.hurt(p, cause, src);
       this.lives = 0;
       runLost = true;
@@ -843,19 +850,19 @@ export class Level {
     }
     for (const b of this.bosses) if (!b.dead && !b.hidden && crosses(b)) { if (b.onBeam) b.onBeam(b); else this.hitBoss(b); }
   }
-  // the sword takes the hit instead: a projectile is knocked away, and the boss may be staggered (b.onParry)
-  private parried(p: Player, src: Obj | null): void {
-    p.parry = false;
+  // the shield's barrier takes the hit instead: a projectile is knocked away (b.onBlock lets the boss react)
+  private blocked(p: Player, src: Obj | null): void {
+    p.shield = false;
     p.hurtT = 0.7;
     this.freezeT = 0.1;
     this.cur = p;
-    this.say('PARRY!');
+    this.say('BLOCKED!');
     sfx.thud();
     sfx.reveal();
-    burst(p.x + p.w / 2, p.y + p.h / 2, '#ffe27a', 22, 9);
+    burst(p.x + p.w / 2, p.y + p.h / 2, '#9ad8ff', 22, 9);
     const b = src && (src.kind === 'boss' ? src : src.boss);
     if (src && src.boss && src.r) src.gone = true;
-    if (b && b.onParry) b.onParry(b, src);
+    if (b && b.onBlock) b.onBlock(b, src);
     if (src && src.x !== undefined) {
       p.vx = (Math.sign(p.x + p.w / 2 - (src.x + (src.r ? 0 : (src.w || 0) / 2))) || -p.face) * 6;
       p.vy = -8 * this.g;

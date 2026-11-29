@@ -73,6 +73,7 @@ const run = ([onlyCourse, onlyLevel]) => {
   // Simulate the knight for T seconds running in direction dir (-1, 0, 1), jumping now or not, against
   // projectiles (circles: x, y, r, vx, vy, g gravity, bounceY / bounceVy, spawn = seconds from now) and timed
   // rects (x, y, w, h live from t0 to t1). True if nothing touches it. floor = the y the knight stands on.
+  // p.safeFor: seconds it still blinks after a hit (nothing touches it until then)
   const planSafe = (p, dir, jump, projs, rects, T = 0.8, floor = 15, hop = false, to = null, out = null, jumpAt = 0) => {
     const now = jump && !jumpAt;   // jumpAt: run first (turning is quicker on the ground), jump that many seconds from now
     let x = p.x, vx = p.vx, y = p.y, vy = now ? -20.5 : p.grounded ? 0 : p.vy, grounded = p.grounded && !now, stomped = false, jumped = now, cut = false;
@@ -92,6 +93,7 @@ const run = ([onlyCourse, onlyLevel]) => {
         if (q.homing) q.vx = Math.max(-q.homing.vmax, Math.min(q.homing.vmax, q.vx + Math.sign(x + 0.4 - q.x) * q.homing.a * dt));
         q.vy = (q.vy || 0) + (q.g || 0) * dt; q.x += q.vx * dt; q.y += q.vy * dt;
         if (q.bounceY !== undefined && q.y > q.bounceY) { q.y = q.bounceY; q.vy = q.bounceVy; }
+        if (t < (p.safeFor || 0)) continue;
         const cx = Math.max(x, Math.min(x + 0.8, q.x)), cy = Math.max(y, Math.min(y + 0.9, q.y)), dq = Math.hypot(q.x - cx, q.y - cy);
         if (out) out.clear = Math.min(out.clear === undefined ? 9 : out.clear, dq - q.r * 0.85);   // how close it came
         if (dq < q.r * 0.85) {
@@ -100,7 +102,7 @@ const run = ([onlyCourse, onlyLevel]) => {
         }
       }
       for (const r of rects) {
-        if (t < r.t0 || t > r.t1) continue;
+        if (t < r.t0 || t > r.t1 || t < (p.safeFor || 0)) continue;
         const rx = r.x + (r.vx || 0) * t, ry = r.y + (r.vy || 0) * t + 0.5 * (r.g || 0) * t * t;   // moving rects (a dash, a leap)
         if (x < rx + r.w && x + 0.8 > rx && y < ry + r.h && y + 0.9 > ry) return false;
       }
@@ -185,83 +187,171 @@ const run = ([onlyCourse, onlyLevel]) => {
     k.left = edge || (st.on && !g && L.px > 23.8) || (!st.on && L.px > 26.6);
     return J(st, 'on', edge);
   });
-  // The Mimic in the air (phases 2-3): fire the lazer when its sweeping aim crosses the chest; when the floor turns
-  // to lava, get up on the nearest plain rock; otherwise fetch a lazer (on the floor, or up on plain rock), and dodge
-  // the coins with the planner, from floor spots that aren't under any rock (a dodge jump there hits its head)
-  const mimicAir = (L, k, st, b) => {
-    const p = L.player, g = p.grounded, px = L.px, py = L.py, bx = b.x + b.w / 2, by = b.y + b.h / 2;
+  // The Mimic, all three phases, one planner. On the ground (phase 1): collect the gold (on the floor, a jump up, or
+  // up on plain rock), never touch the chest, and walk into it once the giant coin has knocked it out. In the air
+  // (phases 2-3): fire the lazer when its sweeping aim crosses the chest, get up on the nearest plain rock when the
+  // floor turns to lava, otherwise fetch a lazer. Everything that hurts is a projectile or a timed / moving rect for
+  // the planner: the chest (any touch bites) and its pounce, dash and tongue, molten coins, coin barrages, swoops,
+  // the lavafalls and the floor spikes. Dodging happens from floor spots not under rock (a jump there hits its head)
+  const mimicBot = (L, k, st, b) => {
+    const p = L.player, g = p.grounded, px = L.px, py = L.py, bx = b.x + b.w / 2, by = b.y + b.h / 2, air = b.fly || b.state === 'sprout';
     if (p.laser && b.fly && b.inv <= 0 && by < py && !['roar', 'sprout'].includes(b.state)) {
       const want = Math.atan2(by - py, bx - px), tol = Math.max(0.03, Math.atan2(0.55, Math.hypot(bx - px, by - py)));
       if (Math.abs(p.laser.a - want) < tol) R.pressed.add('fire');
     }
-    const rock = L.blocks.filter((s) => s.edge && s.h < 1 && s.solid && !s.crumble && !s.trap);
+    const pits = BOSSES.mimicBoss.pits, nearPit = (x, m) => pits.some(([a, z]) => x > a - m && x < z + m);
+    const slabs = L.blocks.filter((s) => s.edge && s.h < 1 && s.solid);
+    const rock = slabs.filter((s) => !s.crumble && !s.trap && !nearPit(s.x + s.w / 2, 0));   // not the rock over the right pit
     const on = g && p.ground && p.ground.y < 14 ? p.ground : null;
     const lava = L.hz.some((h) => h.atk === 'rising') || L.marks.some((m) => m.w >= 29);
     // the floor is three stretches between the pits, each with one plain rock: never climb across a pit
     const seg = (x) => (x < 10 ? 0 : x < 22 ? 1 : 2), mine = rock.find((s) => seg(s.x + s.w / 2) === seg(px));
+    const rockUnder = (x, y) => rock.find((s) => x > s.x + 0.15 && x < s.x + s.w - 0.15 && Math.abs(s.y - (y + 0.55)) < 0.35);
+    const roofAt = (x, floor = 15) => slabs.some((s) => s.y < floor - 1 && s.y > floor - 4.5 && x > s.x - 0.42 && x < s.x + s.w + 0.42);   // the knight is 0.8 wide
+    // ---- everything that hurts
+    const projs = L.hz.filter((h) => h.atk === 'barrage' || h.atk === 'rain').map((h) => ({ x: h.x, y: h.y, r: h.r + 0.06, vx: h.vx, vy: h.vy }));
+    for (const h of L.hz) if (h.atk === 'coins' && h.live) projs.push({ x: h.x, y: h.y, r: h.r + 0.1, vx: h.vx, vy: h.vy, g: 40 });
+    const rects = [];
+    for (const q of L.pickups) if (q.fake) rects.push({ x: q.x - 0.1, y: q.y - 0.1, w: 1, h: 1, t0: 0, t1: 9 });   // perfect information: fakes are hazards
+    for (const h of L.hz) if (h.atk === 'lavafall' && h.k !== 'off') rects.push({ x: h.x - 0.12, y: 2, w: h.w + 0.24, h: 13, t0: h.k === 'pour' ? 0 : h.left - 0.05, t1: h.left + (h.k === 'pour' ? 0.05 : 1.5) });
+    for (const s of L.spikes) {   // under a rock: they pop if we linger (0.8 s, then 0.5 s of poking)
+      const c = s.cyc;
+      if (!c || c.k === 'rest') continue;
+      const t0 = c.k === 'up' ? 0 : c.k === 'poke' ? c.left - 0.05 : 1.25 - c.on, t1 = c.k === 'up' ? c.left + 0.05 : t0 + 1.3;
+      rects.push({ x: s.x + 0.07, y: 14.48, w: s.w - 0.14, h: 0.55, t0, t1 });
+    }
+    if (air) {
+      rects.push({ x: b.x - 0.25, y: b.y - 0.25, w: b.w + 0.5, h: b.h + 0.5, t0: 0, t1: 9 });
+      if (b.state === 'swoopTell' || b.state === 'swoop') rects.push({ x: b.to.x - 0.4, y: b.to.y - 0.4, w: b.w + 0.8, h: b.h + 0.8, t0: 0, t1: 1.3 });
+      if (b.state === 'swoop') { const left = Math.max(0.05, 0.38 - b.st); rects.push({ x: b.x - 0.3, y: b.y - 0.3, w: b.w + 0.6, h: b.h + 0.6, t0: 0, t1: left, vx: (b.to.x - b.x) / left, vy: (b.to.y - b.y) / left }); }   // its dive
+    } else if (!['stunned', 'struck', 'lava'].includes(b.state) && !b.hidden) {   // on the ground any touch bites
+      const sp = [0, 12, 13, 14][b.phase], box = { x: b.x - 0.15, y: b.y - 0.15, w: b.w + 0.3, h: b.h + 0.3 };
+      if (b.state === 'leap') {   // its arc (x + vx t, y + vy t + 20 t^2), then it sits where it lands
+        const left = Math.max(0, 0.85 - b.st);
+        rects.push({ ...box, t0: 0, t1: left + 0.03, vx: b.vx, vy: b.vy, g: 40 });
+        rects.push({ ...box, x: box.x + b.vx * left, y: 15 - b.h - 0.15, t0: left, t1: 9 });
+      } else if (b.state === 'dash') {   // it runs until the wall, its time is up, or it brakes 0.5 short of a pit
+        let stop = b.face > 0 ? 31 - b.w : 1;
+        for (const [a, z] of pits) { if (b.face > 0 && bx < a - 0.5) stop = Math.min(stop, a - 0.5 - b.w / 2); if (b.face < 0 && bx > z + 0.5) stop = Math.max(stop, z + 0.5 - b.w / 2); }
+        const left = Math.min(Math.max(0, 1.1 - b.st), Math.abs(stop - b.x) / sp);
+        rects.push({ ...box, t0: 0, t1: left, vx: b.face * sp });
+        rects.push({ ...box, x: box.x + b.face * sp * left, t0: left, t1: 9 });
+      }
+      else {
+        const go = b.state === 'dashTell' ? b.tellFor - b.st : 9;
+        rects.push({ ...box, t0: 0, t1: go + 0.03 });
+        const vx = (Math.sign(px - bx) || 1) * sp;   // planSafe moves a rect from t = 0: start it back where it'll be at t0
+        if (b.state === 'dashTell') rects.push({ ...box, x: box.x - vx * go, t0: go, t1: go + 1.1, vx });
+      }
+      const tg = L.hz.find((h) => h.atk === 'tongue'), face = b.face || -1, mouthX = face > 0 ? b.x + b.w : b.x;
+      if (b.state === 'tongueTell' || tg) {   // out over 0.15 s, held to 0.35, back by 0.5: a tile at a time, each for as long as it reaches it
+        const at = b.state === 'tongueTell' ? b.st - b.tellFor : b.st;   // seconds into the lash (negative: still to come)
+        for (let j = 0; j < 8; j++) rects.push({ x: face > 0 ? mouthX + j : mouthX - j - 1, y: 14.1, w: 1, h: 0.7, t0: 0.01875 * j - at - 0.02, t1: 0.5 - 0.01875 * j - at + 0.02 });
+      }
+    }
+    const floor = on ? on.y : 15, pw = { mul: L.speedMul, x: p.x, y: p.y, vx: p.vx, vy: p.vy, grounded: g, minX: on && lava ? on.x - 0.3 : 1, maxX: on && lava ? on.x + on.w + 0.3 : 31, pits: on ? null : pits, safeFor: Math.max(0, p.hurtT - 0.1, (b.safeUntil || 0) - L.t - 0.05) };   // blinking, or just after a strike
     if (lava && !on) return climb(L, k, mine);
-    const lz = !p.laser && L.pickups.find((q) => q.type === 'laser');
-    const lzRock = lz && rock.find((s) => lz.x + 0.4 > s.x && lz.x + 0.4 < s.x + s.w && Math.abs(s.y - (lz.y + 1)) < 0.3);
-    if (lz && lzRock === mine && !on) return climb(L, k, mine);
-    let goal;   // dodging comes first: the rain's gap, out from under a swoop; then the lazer; then a spot to wait in
-    if (b.state === 'rainTell' || L.hz.some((h) => h.atk === 'rain' && h.y < 12)) goal = b.gap;
-    else if (b.state === 'swoopTell' || b.state === 'swoop') {   // staying on this stretch
+    if (g && p.y + p.h > 15.3) {   // knocked into a pit (it doesn't burn while we blink): jump out at the near edge
+      const pit = pits.find(([a, z]) => px > a - 0.5 && px < z + 0.5) || pits[0], d = px < (pit[0] + pit[1]) / 2 ? -1 : 1;
+      if (d > 0) k.right = 1; else k.left = 1;
+      return true;
+    }
+    if (g) st.climbing = false;
+    if (st.climbing) return climb(L, k, mine);   // in the air on the way up: steer onto the rock
+    // ---- what to fetch: a lazer in the air, gold on the ground (the easy pieces: floor, a jump up, plain rock)
+    const stunned = !air && b.state === 'stunned' && b.stun > Math.abs(bx - px) / 8 + (seg(bx) === seg(px) ? 0.15 : 0.6);
+    let item = null;
+    const lz = air && !p.laser && L.pickups.filter((q) => q.type === 'laser').sort((a, c) => Math.hypot(a.x + 0.4 - px, a.y + 0.4 - py) - Math.hypot(c.x + 0.4 - px, c.y + 0.4 - py))[0];   // the nearest
+    if (lz) item = { x: lz.x + 0.4, y: lz.y + 0.4, rock: rockUnder(lz.x + 0.4, lz.y + 0.4) };
+    else if (!stunned) {   // gold (phase 1), and like any player: real hearts and shields (perfect information: fakes are known)
+      let best = 1e9;
+      const wants = L.hz.filter((h) => h.atk === 'gold' && h.life > 0.8).map((h) => ({ x: h.x, y: h.y, bonus: 0 }));
+      for (const q of L.pickups) if (!q.fake && q.life - q.t > 1 && ((q.type === 'heart' && L.lives < 9) || (q.type === 'shield' && !p.shield))) wants.push({ x: q.x + 0.4, y: q.y + 0.4, bonus: q.type === 'heart' ? -4 : -2 });
+      for (const h of wants) {
+        const r = rockUnder(h.x, h.y), low = h.y > 14, up = !r && !low && h.y > 12.4 && !nearPit(h.x, 0.6) && !roofAt(h.x);
+        if (!r && !low && !up) continue;   // on the spiked perch, the crust, the rock over the right pit: not worth it
+        const cost = Math.abs(h.x - px) + (seg(h.x) !== seg(px) ? 4 : 0) + (r ? 3 : 0) + (!air && Math.abs(h.x - bx) < 2.5 ? 6 : 0) + h.bonus;
+        if (cost < best) { best = cost; item = { x: h.x, y: h.y, rock: r, up }; }
+      }
+    }
+    const spot = (s) => (px < s.x + s.w / 2 ? s.x - 0.5 : s.x + s.w + 0.5);   // where climb() jumps from
+    const busy = !air && !stunned && ['leapTell', 'leap', 'tongueTell', 'tongue', 'dashTell', 'dash', 'coinTell'].includes(b.state);
+    let goal;   // dodging comes first: the rain's gap, out from under a swoop; then the job; then a spot to wait in
+    if (air && (b.state === 'rainTell' || L.hz.some((h) => h.atk === 'rain' && h.y < 12))) goal = b.gap;
+    else if (air && (b.state === 'swoopTell' || b.state === 'swoop')) {   // staying on this stretch
       const c = b.to.x + b.w / 2, side = (px >= c ? 1 : -1) * ((seg(c + 3.5 * (px >= c ? 1 : -1)) === seg(px)) ? 1 : -1);
       goal = c + side * 3.5;
-    }
-    else if (lz && (on ? lzRock === on : lz.y > 13 || (lzRock && lzRock !== mine))) goal = lzRock && !on ? lzRock.x + lzRock.w / 2 : lz.x + 0.4;   // over to its stretch first
+    } else if (stunned) goal = bx;
+    else if (busy && !on) {   // an attack on its way: dodge it out in the open, never under rock (no room to jump it)
+      goal = px;
+      if (roofAt(px)) for (let d = 0.5; d < 8; d += 0.5) { const away = Math.sign(px - bx) || 1; if (!roofAt(px + away * d) && !nearPit(px + away * d, 0.45)) { goal = px + away * d; break; } if (!roofAt(px - away * d) && !nearPit(px - away * d, 0.45)) { goal = px - away * d; break; } }
+    } else if (item && item.rock && item.rock === mine && !on) {   // up onto its rock: from the spot by its edge, when it's safe
+      goal = spot(mine);
+      if (g && Math.abs(px - goal) <= 0.15) {
+        if (Math.abs(p.vx) < 1 && planSafe(pw, 0, true, projs, rects, 0.6)) { st.climbing = true; return true; }
+        return false;
+      }
+    } else if (item && (on ? item.rock === on : true)) goal = item.rock && !on ? item.rock.x + item.rock.w / 2 : item.x;   // over to its stretch first
     else if (on && !lava) goal = px < on.x + on.w / 2 ? on.x - 0.7 : on.x + on.w + 0.7;   // back down off the rock
     else if (on) goal = Math.max(on.x + 0.3, Math.min(on.x + on.w - 0.3, px));
-    else {   // a spot on the stretch of floor we're on (not across a pit), not under rock, about 6 tiles off the chest
-      const seg = px < 10 ? [1.8, 7] : px < 22 ? [12.5, 19.5] : [25, 30.2];
-      goal = seg.reduce((a, c) => (Math.abs(Math.abs(c - bx) - 6) < Math.abs(Math.abs(a - bx) - 6) ? c : a));
+    else if (air) {   // a spot on our stretch of floor, clear of the lavafalls, about 6 tiles off the chest
+      const ends = px < 10 ? [2.6, 6.5] : px < 22 ? [12.5, 19.2] : [25.6, 29.4];
+      goal = ends.reduce((a, c) => (Math.abs(Math.abs(c - bx) - 6) < Math.abs(Math.abs(a - bx) - 6) ? c : a));
+    } else {   // on the ground: well away from the chest, but out of the corners (a pounce there has nowhere to go)
+      const [lo, hi] = px < 10 ? [2.6, 6.5] : px < 22 ? [12.5, 19.2] : [25.6, 29.4];
+      goal = lo;
+      for (let x = lo; x <= hi; x += 0.5) if (Math.min(Math.abs(x - bx), 6) > Math.min(Math.abs(goal - bx), 6)) goal = x;
     }
     st.goal = goal;
-    const projs = L.hz.filter((h) => h.atk === 'barrage' || h.atk === 'rain').map((h) => ({ x: h.x, y: h.y, r: h.r + 0.06, vx: h.vx, vy: h.vy }));
-    const rects = [{ x: b.x - 0.25, y: b.y - 0.25, w: b.w + 0.5, h: b.h + 0.5, t0: 0, t1: 9 }];
-    for (const q of L.pickups) if (q.fake) rects.push({ x: q.x - 0.1, y: q.y - 0.1, w: 1, h: 1, t0: 0, t1: 9 });   // perfect information: fakes are hazards
-    if (b.state === 'swoopTell' || b.state === 'swoop') rects.push({ x: b.to.x - 0.4, y: b.to.y - 0.4, w: b.w + 0.8, h: b.h + 0.8, t0: 0, t1: 1.3 });
-    if (b.state === 'swoop') { const left = Math.max(0.05, 0.45 - b.st); rects.push({ x: b.x - 0.3, y: b.y - 0.3, w: b.w + 0.6, h: b.h + 0.6, t0: 0, t1: left, vx: (b.to.x - b.x) / left, vy: (b.to.y - b.y) / left }); }   // its dive
-    const floor = on ? on.y : 15, pw = { mul: L.speedMul, x: p.x, y: p.y, vx: p.vx, vy: p.vy, grounded: g, minX: on && lava ? on.x - 0.3 : 1, maxX: on && lava ? on.x + on.w + 0.3 : 31, pits: on ? null : BOSSES.mimicBoss.pits };
-    if (!g) {   // in the air: steer clear of coins, but never so it comes down in a pit
-      const keep = st.plan ? st.plan.dir : Math.sign(goal - px), clear = (x) => on || x === undefined || !BOSSES.mimicBoss.pits.some(([a, z]) => x > a - 0.45 && x < z + 0.45);
+    if (!g) {   // in the air: steer clear, but never so it comes down in a pit
+      const keep = st.plan ? st.plan.dir : Math.sign(goal - px), clear = (x) => on || x === undefined || !nearPit(x, 0.45);
       for (const dir of [keep, 0, 1, -1]) { const end = {}; if (planSafe(pw, dir, false, projs, rects, 0.6, floor, false, null, end) && clear(end.land)) { if (dir > 0) k.right = 1; if (dir < 0) k.left = 1; return false; } }
       if (keep > 0) k.right = 1; if (keep < 0) k.left = 1;
       return false;
     }
     st.plan = null;
-    if (on && !lava && !(lz && lzRock === on)) { goX(L, k, goal, 0.1); return false; }   // nothing up here: step off
-    const pitEdge = (x) => !on && BOSSES.mimicBoss.pits.some(([a, z]) => x > a - 0.45 && x < z + 0.45);
-    if (!on && seg(goal) !== seg(px)) {   // the goal is across a pit: jump it once the jump lands clear (take a run at it)
-      const d = Math.sign(goal - px), pits = BOSSES.mimicBoss.pits, pit = pits[d > 0 ? seg(px) : seg(px) - 1], edge = d > 0 ? pit[0] : pit[1];
-      const crust = pit[0] < 15, end = {};   // the left pit has solid crust over it: only a short hop fits under
-      if (planSafe({ ...pw, cutAt: crust ? 0.06 : 0 }, d, true, projs, rects, 1.0, 15, false, null, end) && end.land !== undefined && !pits.some(([a, z]) => end.land > a - 0.6 && end.land < z + 0.6)) {
+    if (on && !lava && !(item && item.rock === on)) {   // nothing up here: step off, if where we'd land is clear
+      const land = { ...pw, x: goal - 0.4, y: 14.1, vx: 0, vy: 0, grounded: true, pits };
+      if ((air || Math.abs(goal - bx) > 2.5) && planSafe(land, 0, false, projs, rects, 0.6, 15)) { goX(L, k, goal, 0.1); return false; }
+    }
+    const pitEdge = (x) => !on && nearPit(x, 0.45);
+    if (!on && !busy && seg(goal) !== seg(px)) {   // the goal is across a pit: jump it once the jump lands clear (take a run at it)
+      const d = Math.sign(goal - px), pit = pits[d > 0 ? seg(px) : seg(px) - 1], edge = d > 0 ? pit[0] : pit[1];
+      const end = {};   // both pits have rock over them: only a short hop fits under
+      if (planSafe({ ...pw, cutAt: 0.06 }, d, true, projs, rects, 1.0, 15, false, null, end) && end.land !== undefined && !nearPit(end.land, 0.6)) {
         if (d > 0) k.right = 1; else k.left = 1;
-        st.plan = { dir: d }; return crust ? 7 : true;
+        st.plan = { dir: d }; return 7;
       }
       const gap = Math.abs(edge - px);
       if (gap < 2.6 && gap > 0.55 && planSafe(pw, d, false, projs, rects, 0.4, 15)) { if (d > 0) k.right = 1; else k.left = 1; return false; }
     }
     // every plan: run to a spot within 6 tiles and stop, or jump (a short hop under rock: a full jump hits its head).
     // Of the safe ones, take the one the coins come least close to, then the one nearest the goal
-    const roofed = L.blocks.some((s) => s.edge && s.h < 1 && s.solid && s.y < floor - 1 && s.y > floor - 4.5 && px > s.x - 0.5 && px < s.x + s.w + 0.5);
-    const gd = Math.sign(goal - px) || 1;
+    const roofed = roofAt(px, floor), gd = Math.sign(goal - px) || 1, under = item && item.up && Math.abs(px - item.x) < 0.3;
+    // on the ground: don't end up next to the chest, or under rock (a tongue can't be jumped there)
+    const crowd = (x) => (air || stunned ? 0 : Math.max(0, 3 - Math.abs(x - bx)) * 0.3 + (roofAt(x) ? 0.6 : 0));
     let best = null;
     const consider = (plan, score) => { if (!best || score > best.score) best = { ...plan, score }; };
     for (let d = -6; d <= 6; d++) {
       const x = d ? px + d : goal;
       if (x < 1.5 || x > 30.5 || (on && (x < on.x - 0.3 || x > on.x + on.w + 0.3)) || pitEdge(x)) continue;
       const end = {};
-      if (planSafe(pw, 0, false, projs, rects, 1.0, floor, false, x, end)) consider({ to: x }, Math.min(1.2, end.clear === undefined ? 9 : end.clear) - Math.abs(x - goal) * 0.04);
+      if (planSafe(pw, 0, false, projs, rects, 1.0, floor, false, x, end)) consider({ to: x }, Math.min(1.2, end.clear === undefined ? 9 : end.clear) - Math.abs(x - goal) * 0.04 - crowd(x));
     }
     for (const dir of [gd, 0, -gd]) {
       const end = {};
       if (!planSafe(roofed ? { ...pw, cutAt: 0.06 } : pw, dir, true, projs, rects, 0.8, floor, false, null, end)) continue;
       if (pitEdge(end.x) || (end.land !== undefined && pitEdge(end.land)) || (on && (end.x < on.x - 0.3 || end.x > on.x + on.w + 0.3))) continue;
-      consider({ dir, jump: roofed ? 7 : true }, Math.min(1.2, end.clear === undefined ? 9 : end.clear) - Math.abs(end.x - goal) * 0.04 - 0.1);
+      consider({ dir, jump: roofed ? 7 : true }, Math.min(1.2, end.clear === undefined ? 9 : end.clear) - Math.abs(end.x - goal) * 0.04 - 0.1 - crowd(end.x) + (under && !dir ? 0.4 : 0));   // under a piece of gold: jump for it
+    }
+    if (!best && !roofed) for (const at of [0.08, 0.16, 0.25, 0.35]) for (const dir of [0, gd, -gd]) {   // nothing safe now: wait (or run), jump a moment later
+      const end = {};
+      if (!planSafe(pw, dir, true, projs, rects, 0.9, floor, false, null, end, at) || pitEdge(end.x) || (end.land !== undefined && pitEdge(end.land))) continue;
+      consider({ dir, later: true }, -at);
     }
     if (!best) return false;   // nothing safe: stand still rather than walk into a pit
     if (best.to !== undefined) { goX(L, k, best.to, 0.12); return false; }
+    if (best.later) { if (best.dir > 0) k.right = 1; if (best.dir < 0) k.left = 1; return false; }
     if (best.dir > 0) k.right = 1; if (best.dir < 0) k.left = 1;
     st.plan = { dir: best.dir };
     return best.jump;
@@ -314,10 +404,11 @@ const run = ([onlyCourse, onlyLevel]) => {
     (L, k, st) => { k.right = 1; return J(st, 'a', L.px > 8.4) || J(st, 'b', L.px > 17.4) || J(st, 'c', L.px > 24.3); },
     // 9 lag: press 0.22s (~1.76 tiles) early
     (L, k, st) => { if (L.px > 31) st.back = 1; k.right = !st.back; k.left = !!st.back; return J(st, 'a', L.px > 5.2) || J(st, 'b', L.px > 12.1 && L.player.grounded) || J(st, 'c', L.px > 18.0 && L.player.grounded) || J(st, 'd', L.px > 25.5 && L.player.grounded); },
-    // 10 The Warden: hold a spot 5-7 tiles out from the wall on your side of it, so a charge you jump ends in
-    // the wall right behind you. Jump its stomp ripples, sweeps and the outgoing halberd at the last moment (stay
+    // 10 The Warden: hold a spot just past the end of the wall ledge on your side of it (the closest spot a jump
+    // isn't under it), so a charge you jump is too close to the wall to stop (further out, it brakes). Jump its stomp ripples, sweeps and the outgoing halberd at the last moment (stay
     // down when it comes back), jump over charges from a standstill, jump over it when it walks you into the
-    // corner, run from the leap's landing spot, walk out from under falling masonry. Dazed: walk into it, strike
+    // corner, run from the leap's landing spot, walk out from under falling masonry, and in phase 2 step out of the
+    // archers' lines (the arrows in flight, and the one being drawn). Dazed: walk into it, strike
     (L, k, st) => {
       const q = qteBot(L, k, st); if (q !== null) return q;
       const b = L.bosses[0];
@@ -342,7 +433,7 @@ const run = ([onlyCourse, onlyLevel]) => {
       // a charge: from a standstill, jump when its body will pass under the top of the jump
       // jump so that its body starts passing under us 0.33 - 1.5/v s into the jump (it is 2.6 tall: the top of the jump)
       if ((s === 'charge' || s === 'chargeTell') && low && ahead) {
-        const v = [0, 13, 15, 17][b.phase], until = (s === 'chargeTell' ? b.tellFor - b.st : 0) + gap / v;
+        const v = b.v || [0, 14, 16, 18][b.phase], until = (s === 'chargeTell' ? b.tellFor - b.st : 0) + gap / v;
         if (until <= 0.33 - 1.5 / v + 0.004) jump = true;
       }
       if (s === 'grabTell' && ahead && gap < 1.7) jump = true;
@@ -352,13 +443,25 @@ const run = ([onlyCourse, onlyLevel]) => {
       const hal = L.hz.find((h) => h.atk === 'throw');
       if (hal && low) {
         const toward = (px - hal.x) * hal.vx > 0;
-        if (hal.out && toward && Math.abs(hal.x - px) - 0.95 < 13 * 0.11) jump = true;
+        if (hal.out && toward && Math.abs(hal.x - px) - 0.95 < Math.abs(hal.vx) * 0.11) jump = true;
         if (!hal.out && Math.abs(hal.x - px) < 4) jump = false;   // it comes back at head height: stay down
       }
       // where to go. Never under a ledge (a jump there hits its head) unless striking
       const under = (x) => x - 0.4 < 4.4 || x + 0.4 > 27.6;
       const deb = L.hz.find((h) => h.atk === 'debris' && h.x < p.x + p.w + 0.5 && h.x + h.w > p.x - 0.5 && h.y < 12);
-      const side = px < wc ? -1 : 1, home = side < 0 ? 6.2 : 25.8;
+      const side = px < wc ? -1 : 1, home = side < 0 ? 5.4 : 26.6;
+      // arrows: in flight, and the one being drawn (it flies along its line when the draw ends). If standing here
+      // gets hit, the nearest spot (away from the Warden first) that doesn't, else a jump if that clears them
+      const arrows = L.hz.filter((h) => h.atk === 'arrow' && h.live).map((h) => ({ x: h.x, y: h.y, r: h.r + 0.12, vx: h.vx, vy: h.vy }));
+      for (const a of b.archers || []) if (a.shot) arrows.push({ x: a.shot.x, y: a.shot.y, r: 0.32, vx: a.shot.vx, vy: a.shot.vy, spawn: Math.max(0, a.shot.at - L.t) });
+      let dodgeTo = null;
+      if (arrows.length && g) {
+        const pw = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, grounded: g };
+        if (!planSafe(pw, 0, false, arrows, [], 2)) {
+          for (const dx of [1.6, -1.6, 3, -3]) { const x = Math.min(27.2, Math.max(4.8, px + dx * side)); if (planSafe(pw, 0, false, arrows, [], 2, 15, false, x)) { dodgeTo = x; break; } }
+          if (dodgeTo === null && planSafe(pw, 0, true, arrows, [], 2)) jump = true;
+        }
+      }
       if (s === 'dazed' && b.stun > Math.max(0, ad - 1.5) / 8 + 0.15) goX(L, k, wc, 0.3);   // only if we get there in time
       else if (corner) goX(L, k, wc);
       else if (s === 'leap') {
@@ -367,11 +470,12 @@ const run = ([onlyCourse, onlyLevel]) => {
         const bad = (x) => x < 4.8 || x > 27.2 || L.hz.some((h) => h.atk === 'debris' && Math.abs(h.x + h.w / 2 - x) < 1.6);
         if (bad(lc + dir * 5.2)) dir = -dir;
         goX(L, k, Math.min(27.2, Math.max(4.8, lc + dir * 5.2)));
-      } else if ((s === 'charge' || (s === 'chargeTell' && !g)) && ahead) { /* hold still, on the ground and in the air: the jump is timed for that */ }
+      } else if ((s === 'charge' || s === 'chargeTell') && ahead) { /* hold still from its wind-up on, on the ground and in the air: the jump is timed for that */ }
       else if (deb) {   // out from under it, on the side away from the Warden
         const l = deb.x - 1.4, r = deb.x + deb.w + 1, ok = (x) => x > 4.8 && x < 27.2;
         goX(L, k, !ok(l) ? r : !ok(r) ? l : Math.abs(l - wc) > Math.abs(r - wc) ? l : r);
       }
+      else if (dodgeTo !== null) goX(L, k, dodgeTo);
       else if (s === 'grabTell' && ahead && gap < 1.7) goX(L, k, Math.min(27.2, Math.max(4.8, px + b.face * 3)));
       else if (low && under(px) && s !== 'charge') goX(L, k, side < 0 ? 5 : 27);
       else if (!['chargeTell', 'stompTell', 'sweepTell'].includes(s)) {
@@ -763,58 +867,12 @@ const run = ([onlyCourse, onlyLevel]) => {
     sawtooth,
     // 39 Crumble Tower
     tower,
-    // 40 The Mimic: stand at the right edge of the left lava pit; its leaps from the right overshoot into the
-    // lava and it claws out at our feet, stunned: slam it shut. A planner jumps the tongue and the dash, and steps
-    // out from under molten coins (its leaps and dashes are modelled as moving boxes). Swallowed: mash out
+    // 40 The Mimic: one planner for all three phases (mimicBot, above)
     (L, k, st) => {
       const q = qteBot(L, k, st); if (q !== null) return q;
       const b = L.bosses[0];
       if (L.cine || !b || b.dead || b.state === 'dying') return false;
-      if (b.fly || b.state === 'sprout') return mimicAir(L, k, st, b);
-      const p = L.player, g = p.grounded, px = L.px, mc = b.x + b.w / 2;
-      const projs = L.hz.filter((h) => h.atk === 'coins' && h.live).map((h) => ({ x: h.x, y: h.y, r: h.r + 0.1, vx: h.vx, vy: h.vy, g: 40 }));
-      const rects = [];
-      for (const h of L.hz) if (h.atk === 'lava') rects.push({ x: h.x - 0.2, y: h.y, w: h.w + 0.4, h: h.h, t0: h.live ? 0 : h.warn - 0.05, t1: h.live ? 0.75 - h.up : h.warn + 0.75 });
-      const tg = L.hz.find((h) => h.atk === 'tongue');
-      const face = b.face || -1, mouthX = face > 0 ? b.x + b.w : b.x;
-      if (b.state === 'tongueTell' || tg) {
-        const t0 = b.state === 'tongueTell' ? b.tellFor - b.st : 0, left = tg ? 0.5 - b.st : 0.5;
-        rects.push({ x: face > 0 ? mouthX : mouthX - 8, y: 14.0, w: 8, h: 0.75, t0: t0 - 0.03, t1: t0 + left });
-      }
-      const danger = !['stunned', 'struck', 'lava', 'hurt', 'roar'].includes(b.state) && !b.hidden;
-      if (danger && b.state === 'leap') {   // its arc, from now: x + vx t, y + vy t + 20 t^2
-        rects.push({ x: b.x - 0.1, y: b.y - 0.1, w: b.w + 0.2, h: b.h + 0.2, t0: 0, t1: Math.max(0, 0.85 - b.st) + 0.02, vx: b.vx, vy: b.vy, g: 40 });
-      } else if (danger && b.state === 'dash') {
-        rects.push({ x: b.x - 0.1, y: b.y - 0.1, w: b.w + 0.2, h: b.h + 0.2, t0: 0, t1: Math.max(0, 1.1 - b.st), vx: b.face * [0, 12, 13, 14][b.phase] });
-      } else if (danger && b.state === 'dashTell') {
-        rects.push({ x: b.x - 0.1, y: b.y - 0.1, w: b.w + 0.2, h: b.h + 0.2, t0: b.tellFor - b.st, t1: b.tellFor - b.st + 1.1, vx: (Math.sign(px - mc) || 1) * [0, 12, 13, 14][b.phase] });
-      } else if (danger) rects.push({ x: b.x - 0.2, y: b.y - 0.2, w: b.w + 0.4, h: b.h + 0.4, t0: 0, t1: 9 });
-      // where to be: by the pit; stunned at our feet: walk into it
-      let goal = 11.65;
-      if (b.state === 'stunned' && b.stun > Math.abs(mc - px) / 8 + 0.1) goal = mc;
-      if (b.dead) goal = 26;
-      const wantDir = Math.abs(goal - px) < 0.12 ? 0 : Math.sign(goal - px);
-      const pw = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, grounded: p.grounded, minX: 1, maxX: 31, pits: BOSSES.mimicBoss.pits };
-      const pitAt = (x) => (x > 8.7 && x < 11.3) || (x > 20.7 && x < 23.3);
-      if (!g) {
-        const keep = st.plan ? st.plan.dir : wantDir;
-        for (const dir of [keep, 0, 1, -1]) if (planSafe(pw, dir, false, projs, rects, 0.7)) { if (dir > 0) k.right = 1; if (dir < 0) k.left = 1; return false; }
-        return false;
-      }
-      st.plan = null;
-      // first choice: walk to the goal and stop there
-      if (planSafe(pw, 0, false, projs, rects, 0.8, 15, false, goal)) { goX(L, k, goal, 0.12); return false; }
-      const opts = [[0, true], [1, true], [-1, true], [1, false], [-1, false], [0, false], [0, true, true], [1, true, true]];
-      for (const [dir, jump, hop] of opts) {
-        const end = {};
-        if (!planSafe(pw, dir, jump, projs, rects, 0.8, 15, hop, null, end)) continue;
-        if (pitAt(end.x)) continue;
-        if (dir > 0) k.right = 1; if (dir < 0) k.left = 1;
-        if (jump) st.plan = { dir };
-        return jump;
-      }
-      if (wantDir > 0) k.right = 1; if (wantDir < 0) k.left = 1;
-      return false;
+      return mimicBot(L, k, st, b);
     },
   ];
 
@@ -1887,11 +1945,12 @@ const run = ([onlyCourse, onlyLevel]) => {
   const runSingle = (i) => {
     R.load(i, 'single');
     const k = R.keys; let st = {}, deaths = 0;
-    for (let n = 0; n < 120 * 600; n++) {   // bosses take minutes (intros and retries included)
+    for (let n = 0; n < 120 * 1800; n++) {   // bosses take minutes (intros and retries included; the Mimic can take 6 runs)
       const L = R.game.level;
       if (L.guide) { L.closeGuide(); continue; }
-      // a boss is played like a player would: lose a run (5 lives), and go again from phase 1 (a new seed), up to 8 runs
-      if (L.over && L.bosses.length && ++deaths < 8) { R.game.restart(); st = {}; continue; }
+      // a boss is played like a player would: lose a run (5 lives), and go again from phase 1 (a new seed), up to 12 runs
+      // (the Warden wins about 1 run in 4: 8 runs would fail about 1 start in 10)
+      if (L.over && L.bosses.length && ++deaths < 12) { R.game.restart(); st = {}; continue; }
       if (L.over) return `DEAD at px=${L.px.toFixed(2)} py=${L.py.toFixed(2)}`;
       if (L.won) return `won t=${L.t.toFixed(2)}${deaths ? ` after ${deaths} lost runs` : ''}`;
       k.left = 0; k.right = 0;
@@ -2042,15 +2101,24 @@ const run = ([onlyCourse, onlyLevel]) => {
       chk('knights', k.list.find((q) => q.id === home).name === 'SIR TEST' && k.cur === home && R.game.state === 'knights', 'rename failed');
       k.list.find((q) => q.id === home).name = oldName;
       // bosses: 5 lives; a hit costs one (and blinks), the last one ends the run, and a new run starts at phase 1
-      // with 5 lives again; the death count (the seed) only moves when a run ends. 6 hits in phases of 2; every
-      // attack hitbox has its own death line; the intro plays once per knight
+      // with 5 lives again; the death count (the seed) only moves when a run ends. 3 phases (6 hits in phases of 2,
+      // the Mimic 12 in phases of 4); every attack hitbox has its own death line; the intro plays once per boss per session
       for (const i of [9, 19, 29, 39]) {
+        R.load(i, 'single');   // this session's first visit (the knight tests above switched knights): intro, tour, guide
+        for (let n = 0; n < 4 && (R.game.level.cine || R.game.level.guide); n++) { if (R.game.level.cine) R.game.level.endCine(); else R.game.level.closeGuide(); }
         R.load(i, 'single'); let L = R.game.level, b = L.bosses[0];
-        chk('boss', b && b.phase === 1 && b.hp === 6 && b.perPhase === 2, `level ${i + 1}: no boss at phase 1 with 6 hp`);
-        chk('boss', !L.cine && !L.guide, `level ${i + 1}: the intro or guide played again for a knight who has seen it`);
+        const hp = i === 39 ? 12 : 6, per = hp / 3;
+        chk('boss', b && b.phase === 1 && b.hp === hp && b.perPhase === per, `level ${i + 1}: no boss at phase 1 with ${hp} hp`);
+        chk('boss', !L.cine && !L.guide, `level ${i + 1}: the intro or guide played again in the same session`);
         chk('boss', L.lives === 5, `level ${i + 1}: started with ${L.lives} lives`);
-        b.hidden = false; L.hitBoss(b); b.inv = 0; b.hidden = false; L.hitBoss(b);
-        chk('boss', b.phase === 2 && b.hp === 4, `level ${i + 1}: two hits should start phase 2 (phase ${b.phase}, hp ${b.hp})`);
+        for (let n = 0; n < per; n++) { b.inv = 0; b.hidden = false; L.hitBoss(b); }
+        chk('boss', b.phase === 2 && b.hp === hp - per, `level ${i + 1}: ${per} hits should start phase 2 (phase ${b.phase}, hp ${b.hp})`);
+        if (i === 9) {   // the Warden's battle cry: a cutscene, then four archers in the walls
+          chk('boss', !!L.cine, 'level 10: phase 2 did not start with the battle cry');
+          L.endCine();
+          const out = () => b.archers.filter((a) => a.open && a.up === 1).length;
+          chk('boss', !L.cam && b.archersOn && out() === 4, `level 10: the battle cry called ${out()} archers, not 4`);
+        }
         const d0 = L.deaths;
         L.kill(L.player, 'boss', b);
         chk('boss', !L.over && L.lives === 4 && L.player.hurtT > 0 && L.deaths === d0, `level ${i + 1}: a hit should cost one life (lives ${L.lives}, over ${L.over})`);
@@ -2064,29 +2132,39 @@ const run = ([onlyCourse, onlyLevel]) => {
         R.pressed.add('jump'); R.step(1);
         chk('boss', R.game.level !== L, `level ${i + 1}: jump on GAME OVER did not retry`);
         L = R.game.level; b = L.bosses[0];
-        chk('boss', b.phase === 1 && b.hp === 6 && L.lives === 5, `level ${i + 1}: a new run should start at phase 1 with 5 lives (phase ${b.phase}, lives ${L.lives})`);
-        chk('boss', L.pickups.length === 0 && L.blocks.some((k) => !k.solid) && L.blocks.some((k) => k.crumble), `level ${i + 1}: no fake or crumbling platform`);
+        chk('boss', b.phase === 1 && b.hp === hp && L.lives === 5, `level ${i + 1}: a new run should start at phase 1 with 5 lives (phase ${b.phase}, lives ${L.lives})`);
+        chk('boss', L.pickups.length === 0 && (b.id === 'mimicBoss' || L.blocks.some((k) => !k.solid)) && L.blocks.some((k) => k.crumble), `level ${i + 1}: no fake or crumbling platform`);   // the Mimic's rocks are all real
+        if (i === 9) {   // phase 3: a second storey on each nest, eight archers
+          for (let n = 0; n < 2 * per; n++) { b.inv = 0; b.hidden = false; L.hitBoss(b); if (L.cine) L.endCine(); }
+          R.step(90);
+          const out = b.archers.filter((a) => a.open && a.up === 1).length;
+          chk('boss', b.phase === 3 && b.archersOn && out === 8, `level 10: phase 3 has ${out} archers out, not 8`);
+        }
       }
-      // pickups: a heart adds a life (up to 9), a fake one bites, the sword parries one hit, boots speed you up
+      // pickups: a heart adds a life (up to 9), a fake one bites, the shield blocks one hit, boots speed you up
       { R.load(0, 'single'); const L = R.game.level, p = L.player; L.lives = 5;   // level 1: no boss, so no pickups of its own
         const take = (type, fake) => { const k = L.pickup(type, p.x + 0.4, p.y + 0.45, { fake }); L.checkContacts(p); return k; };
         take('heart'); chk('pickup', L.lives === 6, `a heart gave ${L.lives} lives`);
         take('heart', 'bite'); chk('pickup', L.lives === 5 && !L.over, `a fake heart left ${L.lives} lives`);
-        p.hurtT = 0; take('sword'); chk('pickup', p.parry, 'the sword did not arm a parry');
-        L.kill(p, 'spikes', null); chk('pickup', L.lives === 5 && !p.parry, `a parry still cost a life (${L.lives})`);
+        p.hurtT = 0; take('shield'); chk('pickup', p.shield, 'the shield did not raise its barrier');
+        L.kill(p, 'spikes', null); chk('pickup', L.lives === 5 && !p.shield, `a blocked hit still cost a life (${L.lives})`);
         take('boots'); for (let n = 0; n < 20; n++) L.step(R.STEP); chk('pickup', L.speedMul > 1, 'boots did not speed you up');
         for (let n = 0; n < 120 * 6; n++) L.step(R.STEP);
         chk('pickup', L.speedMul === 1, 'the speed boost never wore off');
         for (let n = 0; n < 120 * 8; n++) L.pickup('heart', 99, 99, { life: 1 }) && L.step(R.STEP);
         chk('pickup', L.pickups.length < 200, 'pickups with a life never faded'); }
       for (const k of Object.keys(R.bosses.lines)) chk('boss', R.bosses.lines[k].length > 0, `no death lines for ${k}`);
-      // a first visit plays the intro; jump skips it after half a second, opens the guide once, and H toggles it
+      // a first visit plays the intro, then the arena tour; jump skips each after half a second, then the guide opens
+      // once, and H toggles it
       { const seen = R.save.seen; R.save.seen = {};
         R.load(9, 'single'); const L = R.game.level, b = L.bosses[0];
         chk('cine', !!L.cine && b.state === 'wait', 'the Warden intro did not play on a first visit');
         L.kill(); chk('cine', !L.over, 'a knight died during a cutscene');
         R.step(70); R.pressed.add('jump'); R.step(2);
-        chk('cine', !L.cine && b.state !== 'wait' && R.save.seen.warden, 'skipping the intro did not start the fight');
+        chk('tour', !!L.cine && !!L.cam && L.marks.some((m) => m.tour) && b.state === 'wait' && R.save.seen.warden, 'no arena tour after the intro');
+        R.step(70); R.draw(); R.pressed.add('jump'); R.step(2);
+        chk('tour', !L.cam && !L.marks.some((m) => m.tour), 'skipping the arena tour left its camera or frame behind');
+        chk('cine', !L.cine && b.state !== 'wait', 'skipping the arena tour did not start the fight');
         chk('guide', !!L.guide && L.guide.bossId === 'warden' && L.guide.first, 'first visit did not open the boss guide');
         const t0 = L.t; R.step(10); L.kill(); R.draw();
         chk('guide', L.t === t0 && !L.over, 'the boss guide did not freeze the fight');
@@ -2096,20 +2174,23 @@ const run = ([onlyCourse, onlyLevel]) => {
         R.key('KeyH'); chk('guide', !L.guide, 'H did not close the boss guide');
         for (const id of ['warden', 'undertaker', 'gnasher', 'mimicBoss']) {
           chk('guide', !!R.bosses[id].guide, `missing guide metadata for ${id}`);
-          L.guide = { bossId: id, name: id, t: 1, first: false }; R.draw();
+          L.guide = { bossId: id, name: id, t: 0, first: false };
+          for (let t = 0; t < 24; t += 0.3) { L.guide.t = t; R.draw(); }   // every card's whole loop: its attacks and pickups
         }
         L.guide = null;
+        R.useKnight(R.knights.cur);   // what loading the game does: the intros play again
+        chk('cine', !Object.keys(R.save.seen).length, 'boss intros seen in an earlier session were restored');
         R.save.seen = seen; }
       // quick-time events: grace ignores held/wrong keys, then right keys in order win, wrong key fails, mashing escapes
       { R.load(0, 'single'); const L = R.game.level; let res = null;
         L.startQte({ keys: ['left', 'jump', 'right'], time: 1, onWin: () => (res = 'win'), onFail: () => (res = 'fail') });
-        R.keys.right = true; R.step(2); R.pressed.add('jump'); R.step(46);   // wrong/held keys during 0.35s grace ignored
+        R.keys.right = true; R.step(2); R.pressed.add('jump'); R.step(Math.ceil(-L.qte.t / R.STEP) + 1);   // wrong/held keys during the grace ignored
         chk('qte', res === null && !!L.qte && L.qte.i === 0 && L.qte.t >= 0, `QTE grace did not ignore held/early keys (res=${res})`);
         R.keys.right = false; R.step(1);
         R.keys.left = true; R.step(1); R.keys.left = false; R.pressed.add('jump'); R.step(1); R.keys.right = true; R.step(1); R.keys.right = false;
         chk('qte', res === 'win' && !L.qte, `a correct sequence gave ${res}`);
         res = null; L.startQte({ keys: ['left', 'right'], time: 1, onWin: () => (res = 'win'), onFail: () => (res = 'fail') });
-        R.step(45); R.keys.right = true; R.step(1); R.keys.right = false;
+        R.step(Math.ceil(-L.qte.t / R.STEP) + 1); R.keys.right = true; R.step(1); R.keys.right = false;
         chk('qte', res === 'fail', `a wrong key gave ${res}`);
         res = null; L.startQte({ mash: 4, time: 1, onWin: () => (res = 'win'), onFail: () => (res = 'fail') });
         for (let n = 0; n < 4; n++) { R.pressed.add('jump'); R.step(1); }

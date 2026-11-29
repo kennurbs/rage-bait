@@ -74,13 +74,14 @@ and posterized to match the pixel art; any key or the SKIP button skips them.
 
 Every tenth single-player level is a boss, and they are meant to be extremely hard: The Warden (10), The Undertaker
 (20), Old Gnasher (30) and The Mimic (40). Each has its own intro and defeat cutscene, its own music, and moves
-differently on every attempt. You can't attack: dodge one of its attacks so it hurts itself, then touch the stunned
+differently on every attempt. The first time you enter its level after starting the game, the intro, a tour of its arena
+and an animated guide (how to stun it, how to strike, its attacks, its pickups) play; H reopens the guide. You can't attack: dodge one of its attacks so it hurts itself, then touch the stunned
 boss and hit the STRIKE keys in time. Grabs mean mashing jump to break free. Six hits in three phases, and it has to be
 done in one run: you get 5 lives (a hit costs one), and losing the last one starts the fight over from phase 1.
 
-The arenas have platforms full of traps (one crumbles, one isn't really there, one pops spikes if you stand on it too
-long) and pickups that pop up and fade: hearts (+1 life), speed boots, a sword that parries one hit (parry a melee
-attack and the boss staggers), a feather for a double jump, and in the crypt a candle for more light. Some pickups are
+The arenas have platforms full of traps (one crumbles, one isn't really there except in the Mimic's arena, one pops spikes if you stand on it too
+long) and pickups that pop up and fade: hearts (+1 life), speed boots, a shield whose barrier blocks one hit, a
+feather for a double jump, and in the crypt a candle for more light. Some pickups are
 fakes; only the real ones sparkle. A red zone marks where each attack will land, and the bosses fake you out: a
 stunned-looking boss with its eyes still lit is only playing dead.
 

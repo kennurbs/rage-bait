@@ -11,6 +11,7 @@ import { buildWorldVerts } from './sim/bridge';
 import type { AdminState, Door, Player, SaveData, Saw } from './types';
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 export const sn = (v: number): number => Math.round(v / PX) * PX; // snap to the art-pixel grid
 
 // what drawing needs from the game (set once by game.ts)
@@ -98,6 +99,19 @@ export function drawSaw(s: Saw | Obj): void {
   G.image(e, 0, 0, e.w, e.h, sn(s.x * TILE) - e.w, sn(s.y * TILE) - e.h, e.w * PX, e.h * PX);
 }
 
+// a quick-time event zooms the world (not the HUD) in on the knight and the boss, framed below the prompt; the
+// arena tour (L.cam) zooms on whatever it shows. 2x on a whole-pixel offset keeps the art crisp once it settles;
+// the offset is clamped so no edge shows.
+const QTE_ZOOM = 2;
+function zoomIn(L: Level): void {
+  const p = L.player, b = L.bosses.find((o) => !o.dead && !o.hidden) || p, c = L.cam, z = c ? c.k : L.zoom, k = z * z * (3 - 2 * z);
+  let fx = (c ? c.x : (p.x + p.w / 2 + b.x + b.w / 2) / 2) * TILE, fy = (c ? c.y : (p.y + p.h / 2 + b.y + b.h / 2) / 2) * TILE;
+  if (L.view.mirror) fx = VW - fx;
+  if (L.view.flip) fy = VH - fy;
+  const ox = sn(clamp(VW / 2 - fx * QTE_ZOOM, VW * (1 - QTE_ZOOM), 0)), oy = sn(clamp(VH * (c ? 0.5 : 0.64) - fy * QTE_ZOOM, VH * (1 - QTE_ZOOM), 0));
+  G.zoom(1 + (QTE_ZOOM - 1) * k, ox * k, oy * k);
+}
+
 // the quick-time prompt: the keys as stone tiles, the next one framed in gold, a fuse burning down under them
 const QTE_GLYPH: Record<string, string> = { left: '←', right: '→', jump: '↑' };
 function drawQte(L: Level): void {
@@ -119,7 +133,10 @@ function drawQte(L: Level): void {
         text(QTE_GLYPH[k], x + w / 2, cy + 10, 32, done || !ready ? C.dim : C.text);
       });
     }
-    R(VW / 2 - 200, cy + 76, 400, 6, '#0c080c'); R(VW / 2 - 198, cy + 78, sn(396 * left), 2, left < 0.3 ? C.danger : C.portal);
+    // GET READY: the fuse fills up while the keys wait, then burns down once they count
+    if (!ready) text('GET READY', VW / 2, cy + 62, 16, C.text);
+    const fuse = ready ? left : clamp(1 + q.t / q.grace, 0, 1);
+    R(VW / 2 - 200, cy + 76, 400, 6, '#0c080c'); R(VW / 2 - 198, cy + 78, sn(396 * fuse), 2, !ready ? C.dim : left < 0.3 ? C.danger : C.portal);
   }
   if (L.qteFx) {
     const f = L.qteFx;
@@ -133,7 +150,7 @@ function drawQte(L: Level): void {
 const ICON: Record<string, number[][]> = {
   heart: [[-4, -3, 3, 1], [1, -3, 3, 1], [-5, -2, 10, 3], [-4, 1, 8, 1], [-3, 2, 6, 1], [-2, 3, 4, 1], [-1, 4, 2, 1]],
   boots: [[-2, -4, 4, 5], [-2, 1, 6, 3], [-6, -4, 4, 1], [-5, -3, 3, 1]],
-  sword: [[-1, -6, 2, 8], [-3, 2, 6, 1], [-1, 3, 2, 2], [-1, 5, 2, 1]],
+  shield: [[-4, -5, 8, 6], [-3, 1, 6, 2], [-2, 3, 4, 1], [-1, 4, 2, 1], [-3, -4, 6, 5], [-2, 1, 4, 2], [-1, 3, 2, 1], [-1, -4, 2, 7], [-3, -2, 6, 1]],
   feather: [[-3, 3, 1, 2], [-2, -1, 3, 4], [-1, -3, 3, 3], [0, -5, 3, 3]],
   candle: [[-2, -1, 4, 6], [-1, -4, 2, 3], [-3, 5, 6, 1]],
   laser: [[-5, -2, 8, 4], [3, -1, 3, 2], [-4, 2, 3, 3], [-3, -4, 3, 2]],
@@ -141,24 +158,34 @@ const ICON: Record<string, number[][]> = {
 const ICON_COL: Record<string, string[]> = {
   heart: ['#e0453a', '#e0453a', '#e0453a', '#e0453a', '#e0453a', '#e0453a', '#e0453a'],
   boots: ['#8a5a2b', '#8a5a2b', '#e8dcc0', '#e8dcc0'],
-  sword: ['#c8c4d0', '#ffd23f', '#6b4a2b', '#ffd23f'],
+  shield: ['#c8c4d0', '#c8c4d0', '#c8c4d0', '#c8c4d0', '#3a5aa8', '#3a5aa8', '#3a5aa8', '#ffd23f', '#ffd23f'],
   feather: ['#c8c4d0', '#e8dcc0', '#e8dcc0', '#e8dcc0'],
   candle: ['#e8dcc0', '#ffae35', '#8a8494'],
   laser: ['#8a8494', '#c8c4d0', '#6b4a2b', '#ff5a8a'],
 };
-export function drawIcon(type: string, x: number, y: number): void {
+// a fake's colours: pulled toward a sickly purple
+const curse = (c: string): string => {
+  const n = parseInt(c.slice(1), 16), m = (v: number, t: number): number => Math.round(v * 0.55 + t * 0.45);
+  return `rgb(${m(n >> 16, 0x5a)},${m((n >> 8) & 255, 0x22)},${m(n & 255, 0x6a)})`;
+};
+export function drawIcon(type: string, x: number, y: number, fake = false): void {
   const cx = sn(x), cy = sn(y), rects = ICON[type];
+  if (fake) for (const [a, b, w, h] of rects) R(cx + (a - 2) * PX, cy + (b - 2) * PX, (w + 4) * PX, (h + 4) * PX, '#7a1a5a');   // a purple rim
   for (const [a, b, w, h] of rects) R(cx + (a - 1) * PX, cy + (b - 1) * PX, (w + 2) * PX, (h + 2) * PX, '#0c080c');
-  rects.forEach(([a, b, w, h], i) => R(cx + a * PX, cy + b * PX, w * PX, h * PX, ICON_COL[type][i]));
+  rects.forEach(([a, b, w, h], i) => R(cx + a * PX, cy + b * PX, w * PX, h * PX, fake ? curse(ICON_COL[type][i]) : ICON_COL[type][i]));
+  if (fake) { R(cx - 2 * PX, cy - PX, PX, PX, '#ff3b5c'); R(cx + PX, cy - PX, PX, PX, '#ff3b5c'); return; }   // and it's watching you
   if (type === 'heart') R(cx - 3 * PX, cy - 2 * PX, PX, PX, '#ff9a8a');
   if (type === 'candle') R(cx, cy - 5 * PX, PX, PX, '#ffe27a');
 }
-// a pickup bobs; a real one has a sparkle going round it (the fakes don't); it blinks out when about to fade
+// a pickup bobs; a real one has a sparkle going round it. A fake (a feint) is cursed purple with red eyes, twitches
+// every so often and trails dark smoke; it blinks out when about to fade
 function drawPickup(k: Obj): void {
   if (k.life && k.life - k.t < 1.5) { if (ui.save.calm) G.alpha = 0.5; else if (Math.floor(k.t * 8) % 2) return; }
-  const x = (k.x + 0.4) * TILE, y = (k.y + 0.4) * TILE + Math.round(Math.sin(k.t * 3) * 1.5) * PX;
-  drawIcon(k.type, x, y);
+  const twitch = k.fake && k.t % 1.3 < 0.18 ? (Math.floor(k.t * 30) % 2 ? PX : -PX) : 0;
+  const x = (k.x + 0.4) * TILE + twitch, y = (k.y + 0.4) * TILE + Math.round(Math.sin(k.t * 3) * 1.5) * PX;
+  drawIcon(k.type, x, y, !!k.fake);
   if (!k.fake) { const [sx, sy] = [[6, -6], [-6, -5], [5, 5], [-5, 4]][Math.floor(k.t * 2.5) % 4]; R(sn(x) + sx * PX, sn(y) + sy * PX, PX, PX, '#fff0a0'); }
+  else for (let i = 0; i < 2; i++) { const u = (k.t * 0.8 + i * 0.5) % 1; R(sn(x) + (i ? 3 : -4) * PX, sn(y) - sn((6 + u * 8) * PX), PX, PX, '#3a1a3a'); }   // smoke
   G.alpha = 1;
 }
 // the lazer: a dotted aim line while you hold it, then the beam for a moment after you fire
@@ -214,7 +241,11 @@ export function drawPlayer(p: Partial<Player> & { x: number; y: number; w: numbe
     const s = Math.floor(L.t * 10) % 2;
     r(l + 1 + s * 2, 0, 3, 1, o); r(l + w - 4 - s * 2, 0, 3, 1, o);
   }
-  if (p.parry) { const bx = look < 0 ? w + l : l - 3; r(bx, t - 4, 3, 10, o); r(bx + 1, t - 3, 1, 7, '#c8c4d0'); r(bx, t + 3, 3, 1, '#ffd23f'); } // the sword on its back
+  if (p.shield) { // the shield's barrier: an art-pixel ring round the knight, a glint going round it (as in render.rs)
+    const glint = ((L.t || 0) * 3) % (Math.PI * 2);
+    const dot = (x: number, y: number): void => { const d = ((Math.atan2(y, x) - glint + Math.PI * 3) % (Math.PI * 2)) - Math.PI; r(x, y - 8, 1, 1, Math.abs(d) < 0.15 ? '#ffffff' : 'rgba(154,216,255,0.75)'); };
+    for (let a = -10; a <= 10; a++) { const b = Math.round(Math.sqrt(100 - a * a)); if (Math.abs(a) <= b) { dot(a, b); dot(a, -b); } if (Math.abs(a) < b) { dot(b, a); dot(-b, a); } }
+  }
   G.restore();
   G.alpha = 1;
 }
@@ -252,12 +283,6 @@ export const D = {
 };
 export type DrawKit = typeof D;
 // the boss art (bosses.ts registers it, so this module doesn't import the bosses)
-export interface BossGuide {
-  stun: readonly [string, string];
-  strike: readonly [string, string];
-  dodge: readonly [string, string];
-  icons: readonly string[];
-}
 export const BOSS_ART: Record<string, { draw(b: Obj, L: Level, t: number, D: DrawKit): void; lit?(b: Obj, L: Level, t: number, D: DrawKit): void; guide?: BossGuide }> = {};
 function drawBoss(b: Obj, L: Level, t: number): void {
   if (b.dead) return;
@@ -334,45 +359,172 @@ function drawGameOver(L: Level): void {
   G.alpha = 1;
 }
 
-// ---- boss mechanics preview (shown once on first visit, reopened anytime via GUIDE [H])
+// ---- the boss guide (shown once on a first visit after the arena tour, reopened anytime via GUIDE [H]): four cards,
+// each a little looping stage drawn with the real sprites: how to stun it, how to strike, its attacks one by one
+// (warning, then the hit, then the dodge), and what its pickups do
 export const GUIDE_BTN = { x: VW - 154, y: VH - 26, w: 148, h: 24 };
-export const GUIDE_OK_BTN = { x: VW / 2 - 110, y: 394, w: 220, h: 44 };
+export const GUIDE_OK_BTN = { x: VW / 2 - 100, y: 492, w: 200, h: 32 };
+// a stage: 400 x 130 units (13.33 x 4.33 tiles), floor at y = 4; scripts work in tiles
+const SW = 400, SH = 130, FL = 4;
+export interface Stage {
+  W: number; FL: number; t: number; D: DrawKit;
+  boss(o?: Obj): Obj;   // the boss, standing at its spot unless o says otherwise (o.hz: its hazards, o.blink)
+  knight(x: number, o?: { feet?: number; face?: number; vx?: number; shield?: boolean; hurt?: number }): void;
+  mark(x: number, y: number, w: number, h: number, k: number): void;   // an attack warning, k = how full
+  icon(type: string, x: number, y: number, fake?: boolean): void;
+  say(str: string, x: number, y: number, col?: string): void;
+  spikes(x0: number, x1: number): void;   // floor spikes
+  arc(u: number, a: number, b: number, h: number): number;   // a jump's height at time u, from a to b
+}
+export interface GuideAttack {
+  name: string; tip: string; tell: string; hit: string; dodge: 'jump' | 'away' | 'mash';
+  zone: number[] | null;   // the warning's rect, in stage tiles
+  boss?: (u: number) => Obj;   // fields over the boss's own (where it goes)
+  hz?: (u: number) => Obj[];   // what it throws, drawn by the boss's own art
+  fx?: (S: Stage, u: number) => void;
+  shown?: (b: Obj) => boolean;   // a surprise: listed only once this is true (the Warden's archers, once they're out)
+}
+export interface BossGuide {
+  icons: readonly string[];   // its pickups
+  look: Obj;   // the boss's own fields on a stage (w, h, maybe y)
+  stunned: string;   // the state it looks stunned in
+  stunAnim(S: Stage): string;   // the STUN card; returns its caption
+  attacks: GuideAttack[];
+}
+const ITEM_TIP: Record<string, string> = {
+  heart: 'HEART: one more life', boots: 'BOOTS: faster, for 5s', shield: 'SHIELD: blocks one hit',
+  feather: 'FEATHER: double jump, 8s', candle: 'CANDLE: more light, 9s', laser: 'LAZER: ↓ fires when aimed',
+  fake: 'PURPLE ONES BITE',
+};
+function stage(L: Level, x0: number, y0: number, t: number, script: (S: Stage) => string): string {
+  const id = L.guide!.bossId, a = BOSS_ART[id], g = a.guide!, A = AREAS[areaOf(L.idx)];
+  R(x0, y0, SW, SH, '#0c080c'); R(x0 + PX, y0 + PX, SW - 2 * PX, SH - 2 * PX, A.brick);
+  R(x0 + PX, y0 + FL * TILE, SW - 2 * PX, SH - FL * TILE - PX, A.stone[1]); R(x0 + PX, y0 + FL * TILE, SW - 2 * PX, PX, A.top[1]);
+  G.save();
+  G.translate(x0, y0);
+  const S: Stage = {
+    W: SW / TILE, FL, t, D,
+    boss(o = {}) {
+      const b: Obj = { id, face: -1, state: 'idle', st: 1, tellFor: 1, inv: 0, ...g.look, ...o };
+      if (b.x === undefined) b.x = SW / TILE - 1.2 - b.w;
+      if (b.y === undefined) b.y = FL - b.h;
+      const hz = (o.hz || []).map((h: Obj) => ({ ...h, boss: b }));
+      const fake = { t, hz, blocks: [], dark: 0, g: 1, marks: [], pickups: [], bosses: [b], player: null } as unknown as Level;
+      if (o.blink) { if (ui.save.calm) G.alpha = 0.6; else if (Math.floor(t * 12) % 2) return b; }
+      a.draw(b, fake, t, D);
+      if (a.lit) a.lit(b, fake, t, D);
+      G.alpha = 1;
+      return b;
+    },
+    knight(x, o = {}) {
+      const feet = o.feet ?? FL;
+      drawPlayer({ x: x - 0.4, y: feet - 0.9, w: 0.8, h: 0.9, face: o.face ?? 1, vx: o.vx ?? 0, grounded: feet >= FL, shield: !!o.shield, hurtT: o.hurt || 0 }, { g: 1, invert: false, t });
+    },
+    mark(x, y, w, h, k) { drawMark({ x, y, w, h, t: k, dur: 1 }); },
+    icon(type, x, y, fake) { drawIcon(type, x * TILE, y * TILE, !!fake); },
+    say(str, x, y, col) { text(str, x * TILE, y * TILE, 13, col || C.text, 'center', null, '#0a080c'); },
+    spikes(x0s, x1s) {
+      for (let x = sn(x0s * TILE); x + 14 <= x1s * TILE; x += 16) for (let j = 0; j < 7; j++) R(x + 7 - j, FL * TILE - 14 + j * 2, j * 2 + 2, 2, j < 2 ? '#e8dcc0' : '#c8bca8');
+    },
+    arc: (u, a0, b0, h) => (u <= a0 || u >= b0 ? 0 : h * Math.sin((Math.PI * (u - a0)) / (b0 - a0))),
+  };
+  const cap = script(S);
+  G.restore();
+  return cap;
+}
+// the STRIKE card: the same for every boss
+function strikeCard(S: Stage, g: BossGuide): string {
+  const u = S.t % 3.8, bx = S.W - 1.2 - g.look.w, hit = u >= 2.4 && u < 3;
+  S.boss({ state: g.stunned, blink: hit });
+  const kx = u < 1 ? lerp(1.5, bx - 0.5, Math.min(1, u)) : u < 2.4 ? bx - 0.5 : bx - 0.5 - Math.min(1, (u - 2.4) / 0.4) * 1.6;
+  S.knight(kx, { vx: u < 1 ? 4 : 0, feet: FL - S.arc(u, 2.4, 2.9, 0.8) });
+  if (u >= 1.1 && u < 2.6) ['←', '↑', '→'].forEach((k, i) => {
+    const x = SW / 2 - 56 + i * 38, done = Math.floor((u - 1.2) / 0.4);
+    panel(x, 8, 32, 28, i === done); text(k, x + 16, 22, 15, i < done ? C.dim : C.text);
+  });
+  if (u >= 2.4 && u < 3.4) S.say('HIT!', bx + g.look.w / 2, FL - g.look.h - 0.5, C.portal);
+  const left = u < 2.4 ? 6 : 5;   // its health: one notch of six drains
+  for (let i = 0; i < 6; i++) R(10 + i * 14, 10, 12, 8, i < left ? C.danger : '#3a1418');
+  return u < 1 ? 'Stunned? Walk into it.' : 'Press the arrows in order.';
+}
+// the DODGE card: one attack at a time, its warning filling, then the hit, then you clear of it
+function attackCard(S: Stage, g: BossGuide): string {
+  const n = Math.floor(S.t / 2.8) % g.attacks.length, a = g.attacks[n], u = S.t % 2.8, tell = u < 1.1, hit = u >= 1.1 && u < 1.75;
+  S.boss({ state: tell ? a.tell : hit ? a.hit : 'idle', st: tell ? u : u - 1.1, tellFor: 1.1, ...(a.boss ? a.boss(u) : {}), hz: a.hz ? a.hz(u) : [] });
+  if (a.zone && u < 1.75) S.mark(a.zone[0], a.zone[1], a.zone[2], a.zone[3], tell ? u / 1.1 : 1);
+  if (a.fx) a.fx(S, u);
+  let kx = 4, feet = FL, vx = 0;
+  if (a.dodge === 'jump') feet = FL - S.arc(u, 0.8, 1.8, 1.6);
+  else if (a.dodge === 'away') { const k = Math.min(1, Math.max(0, (u - 0.3) / 0.5)) - Math.min(1, Math.max(0, (u - 2.1) / 0.5)); kx = 4 - 2.4 * k; vx = u > 0.3 && u < 0.8 ? -4 : u > 2.1 && u < 2.6 ? 4 : 0; }
+  else if (u >= 1.1 && u < 2) { feet = FL - 0.5; S.say('↑', kx, FL - 2, ui.save.calm || Math.floor(u * 8) % 2 ? C.portal : C.text); }   // grabbed: mash
+  S.knight(kx, { feet, vx, face: a.dodge === 'away' && vx < 0 ? -1 : 1 });
+  g.attacks.forEach((_, i) => R(10 + i * 10, SH - 8, 6, 4, i === n ? C.portal : '#4a4352'));
+  return `${a.name}: ${a.tip}`;
+}
+// the ITEMS card: you pick each one up and it does its thing; the last one is a purple fake
+function itemCard(S: Stage, g: BossGuide): string {
+  const list = [...g.icons, 'fake'], type = list[Math.floor(S.t / 2.8) % list.length], u = S.t % 2.8, took = u > 1, ix = 7;
+  const kx0 = lerp(2, ix, Math.min(1, u)), fake = type === 'fake';
+  if (!took) S.icon(fake ? 'heart' : type, ix, FL - 0.5 + Math.round(Math.sin(u * 6)) * 0.03, fake);
+  let kx = kx0, feet = FL, vx = u < 1 ? 5 : 0, shield = false, hurt = 0;
+  if (took && type === 'boots') { kx = ix + (u - 1) * 3.4; vx = 12; if (u < 2.6) for (let i = 0; i < 3; i++) R(sn((kx - 1.2 - i * 0.5) * TILE), sn((FL - 0.3 - i * 0.25) * TILE), 12, PX, '#e8dcc0'); }
+  if (took && type === 'feather') {   // a jump, and at its top another one
+    const k = Math.min(1, Math.max(0, (u - 1.4) / 0.9));
+    feet = FL - (u < 1.4 ? S.arc(u, 1.1, 1.7, 1.2) : 1.2 * (1 - k) + 1.2 * Math.sin(Math.PI * k));
+    if (u > 1.4 && u < 1.6) R(sn(kx * TILE) - 8, sn(feet * TILE), 16, PX, '#e8dcc0');
+  }
+  if (took && type === 'shield') {
+    shield = u < 1.9;
+    const cx = lerp(S.W, kx + 0.5, Math.min(1, (u - 1.2) / 0.7));   // a skull flies in and pops on the barrier
+    if (u > 1.2 && u < 1.9) { S.D.disc(cx, FL - 0.45, 5, '#0c080c'); S.D.disc(cx, FL - 0.45, 4, '#e8dcc0'); }
+    if (u >= 1.9 && u < 2.3) S.say('BLOCKED!', kx, FL - 1.6, '#9ad8ff');
+  }
+  if (took && type === 'heart') S.say('+1 LIFE', kx, FL - 1.4 - (u - 1) * 0.6, C.portal);
+  if (took && type === 'candle') {   // the dark, and the light round you growing
+    const rr = (1.2 + Math.min(1, (u - 1) / 0.6) * 1.6) * TILE, cx = kx * TILE, cy = (FL - 0.45) * TILE;
+    for (let y = PX; y < SH - PX; y += PX) { const d = y - cy, hw = Math.abs(d) < rr ? Math.sqrt(rr * rr - d * d) : 0; R(PX, y, Math.max(0, sn(cx - hw) - PX), PX, 'rgba(5,5,14,0.85)'); R(sn(cx + hw), y, Math.max(0, SW - PX - sn(cx + hw)), PX, 'rgba(5,5,14,0.85)'); }
+  }
+  if (took && type === 'laser') {   // the aim sweeps up, then it fires
+    const ang = -Math.PI / 2 + Math.sin((u - 1) * 3) * 0.9, ox = kx, oy = FL - 0.6, beam = u > 2 && u < 2.4;
+    for (let d = 0.5; d < 6; d += beam ? 0.15 : 0.5) {
+      const x = ox + Math.cos(ang) * d, y = oy + Math.sin(ang) * d;
+      if (y < 0.2 || x < 0.2 || x > S.W - 0.2) break;   // it stays on its stage
+      R(sn(x * TILE) - 2, sn(y * TILE) - 2, beam ? 8 : 4, beam ? 8 : 4, '#ff5a8a');
+    }
+  }
+  if (took && fake) { hurt = Math.max(0, 1.6 - (u - 1)); if (u < 1.6) S.say('IT BIT YOU', kx, FL - 1.5, C.danger); }
+  S.knight(kx, { feet, vx, shield, hurt });
+  return ITEM_TIP[type] || type;
+}
 function drawGuide(L: Level): void {
   const g = L.guide!, info = BOSS_ART[g.bossId]?.guide;
-  G.fill(0, 0, VW, VH, 'rgba(10,8,12,0.82)');
-  panel(50, 36, 860, 464);
-  text(g.name, VW / 2, 74, 32, C.portal, 'center', null, '#2a0a0a');
-  text('HOW TO FIGHT · 5 LIVES · 3 PHASES', VW / 2, 114, 16, C.dim);
-  R(82, 132, 796, PX, '#4a4352');
+  G.fill(0, 0, VW, VH, 'rgba(10,8,12,0.86)');
+  panel(30, 6, 900, 528);
+  text(g.name, VW / 2, 32, 32, C.portal, 'center', null, '#2a0a0a');
+  text('HOW TO FIGHT · 5 LIVES · 3 PHASES', VW / 2, 62, 16, C.dim);
   if (info) {
-    panel(78, 150, 128, 34, true);
-    text('1. STUN', 142, 167, 15, C.portal);
-    text(info.stun[0], 222, 158, 16, C.text, 'left');
-    text(info.stun[1], 222, 186, 16, C.dim, 'left');
-
-    panel(78, 224, 128, 34);
-    text('2. HIT', 142, 241, 15, C.flag);
-    ['←', '↑', '→'].forEach((k, i) => {
-      const kx = 84 + i * 40;
-      panel(kx, 266, 34, 28, i === 0);
-      text(k, kx + 17, 280, 14, C.text);
-    });
-    text(info.strike[0], 222, 234, 16, C.text, 'left');
-    text(info.strike[1], 222, 262, 16, C.dim, 'left');
-
-    panel(78, 304, 128, 34);
-    text('3. DODGE', 142, 321, 15, C.danger);
-    info.icons.forEach((ic, i) => drawIcon(ic, 96 + i * 28, 356));
-    R(106, 346, PX, PX, '#fff0a0');
-    text(info.dodge[0], 222, 314, 16, C.text, 'left');
-    text(info.dodge[1], 222, 342, 16, C.dim, 'left');
+    const boss = L.bosses.find((q) => !q.dead) || L.bosses[0], g2 = { ...info, attacks: info.attacks.filter((a) => !a.shown || (boss && a.shown(boss))) };
+    const card = (x: number, y: number, title: string, col: string, script: (S: Stage) => string): void => {
+      panel(x, y, 424, 200);
+      text(title, x + 14, y + 15, 15, col, 'left');
+      const lines = [''];   // the caption, on two lines if it needs them
+      for (const w of stage(L, x + 12, y + 28, g.t, script).split(' ')) {
+        const l = lines[lines.length - 1];
+        if (l && G.measure(`${l} ${w}`, 32) > SW + 4) lines.push(w); else lines[lines.length - 1] = l ? `${l} ${w}` : w;
+      }
+      lines.forEach((l, i) => text(l, x + 212, y + (lines.length > 1 ? 170 + i * 19 : 179), 15, C.text));
+    };
+    card(46, 80, '1. STUN IT', C.portal, (S) => info.stunAnim(S));
+    card(490, 80, '2. STRIKE', C.flag, (S) => strikeCard(S, info));
+    card(46, 284, '3. DODGE', C.danger, (S) => attackCard(S, g2));
+    card(490, 284, 'PICKUPS', '#9ad8ff', (S) => itemCard(S, info));
   }
-  R(82, 380, 796, PX, '#4a4352');
   const ok = GUIDE_OK_BTN, ready = g.t > GUIDE_GRACE;
   panel(ok.x, ok.y, ok.w, ok.h, ready);
   text(g.first ? 'FIGHT' : 'RESUME', ok.x + ok.w / 2, ok.y + ok.h / 2, 16, ready ? C.portal : C.dim);
-  const hint = ui.padCount() ? 'A continue · H guide anytime' : ui.touchShown() ? 'tap FIGHT to continue · tap GUIDE anytime' : 'SPACE / ENTER continue · H guide anytime';
-  text(hint, VW / 2, 466, 13, C.dim);
+  const [h1, h2] = ui.padCount() ? ['A continue', 'H guide anytime'] : ui.touchShown() ? ['tap to continue', 'tap GUIDE anytime'] : ['SPACE / ENTER continue', 'H guide anytime'];
+  text(h1, ok.x - 16, ok.y + ok.h / 2, 13, C.dim, 'right');
+  text(h2, ok.x + ok.w + 16, ok.y + ok.h / 2, 13, C.dim, 'left');
 }
 
 // ---- the level
@@ -386,6 +538,7 @@ export function drawLevel(L: Level): void {
   const shake = L.shakeT > 0 && !save.calm, sx = shake ? sn((Math.random() - 0.5) * L.shakeMag * TILE) : 0, sy = shake ? sn((Math.random() - 0.5) * L.shakeMag * TILE) : 0;
   const { v, ends } = buildWorldVerts(L, n, save.calm, darkR, L.dark ? 1 : 0.55);
   const layer = (i: number): void => G.verts(v.subarray(i ? ends[i - 1] : 0, ends[i]), L.view.mirror, L.view.flip, sx, sy);
+  if (L.zoom > 0 || L.cam) zoomIn(L);
   G.save();
   G.translate(sx, sy);
   if (L.view.mirror) { G.translate(VW, 0); G.scale(-1, 1); }
@@ -404,6 +557,7 @@ export function drawLevel(L: Level): void {
   drawLazer(L);
   for (const b of L.bubbles) drawBubble(b, L);
   G.restore();
+  G.zoom();
 
   if (L.cine) { // an in-level cutscene: letterbox, captions, the skip button
     L.cine.s.overlay(L.cine.t, cutUI);
@@ -431,13 +585,14 @@ export function drawLevel(L: Level): void {
     R(bx + 4, by + 4, sn(seg * (boss.hp + drain)), 8, '#f0a0a0');
     R(bx + 4, by + 4, sn(seg * boss.hp), 8, C.danger); R(bx + 4, by + 4, sn(seg * boss.hp), 2, '#ff8a8a');
     for (let i = boss.perPhase; i < boss.max; i += boss.perPhase) R(bx + 4 + sn(seg * i) - 2, by, 4, 16, '#0c080c');
+    if (boss.note) text(boss.note, VW / 2, by + 30, 15, C.portal, 'center', null, '#0a080c'); // under the bar, e.g. the Mimic's GOLD 2/3
   }
   if (L.lives > 0 || (boss && L.mode.players === 1)) { // lives as hearts, then what you're carrying and for how long
     const p = L.players[0], hy = barH + 18;
     for (let i = 0; i < L.lives; i++) drawIcon('heart', 22 + i * 24, hy);
     let ix = 34 + Math.max(1, L.lives) * 24;
     const pow = (type: string, sec: number, col?: string): void => { drawIcon(type, ix, hy); if (sec) text(String(Math.ceil(sec)), ix + 16, hy + 1, 12, col || C.text, 'left', null, '#0a080c'); ix += sec ? 44 : 28; };
-    if (p.parry) pow('sword', 0);
+    if (p.shield) pow('shield', 0);
     if (p.laser) pow('laser', 0);
     if (L.boostT > 0) pow('boots', L.boostT);
     if (p.djT > 0) pow('feather', p.djT);

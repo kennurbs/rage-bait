@@ -20,6 +20,7 @@ layout(location = 1) in vec2 a_uv;
 layout(location = 2) in vec4 a_col;
 layout(location = 3) in float a_mode;
 uniform vec4 u_view;
+uniform vec3 u_zoom;
 out vec2 v_uv;
 out vec4 v_col;
 flat out int v_mode;
@@ -28,6 +29,7 @@ void main() {
   if (u_view.x > 0.5) p.x = 960.0 - p.x;
   if (u_view.y > 0.5) p.y = 540.0 - p.y;
   p += u_view.zw;
+  p = p * u_zoom.x + u_zoom.yz;
   gl_Position = vec4(p.x / 480.0 - 1.0, 1.0 - p.y / 270.0, 0.0, 1.0);
   v_uv = a_uv;
   v_col = a_col;
@@ -114,6 +116,7 @@ export class Gfx {
   readonly gl: WebGL2RenderingContext;
   alpha = 1;
   private uView: WebGLUniformLocation;
+  private uZoom: WebGLUniformLocation;
   private buf = new Float32Array(STRIDE * 6 * 8192);
   private n = 0;
   private vbo: WebGLBuffer;
@@ -143,6 +146,8 @@ export class Gfx {
     gl.useProgram(prog);
     this.uView = gl.getUniformLocation(prog, 'u_view')!;
     gl.uniform4f(this.uView, 0, 0, 0, 0);
+    this.uZoom = gl.getUniformLocation(prog, 'u_zoom')!;
+    gl.uniform3f(this.uZoom, 1, 0, 0);
     gl.uniform1i(gl.getUniformLocation(prog, 'u_atlas'), 0);
     gl.uniform1i(gl.getUniformLocation(prog, 'u_text'), 1);
     gl.uniform1i(gl.getUniformLocation(prog, 'u_frame'), 2);
@@ -240,6 +245,12 @@ export class Gfx {
     this.upload_(v);
     gl.drawArrays(gl.TRIANGLES, 0, v.length / STRIDE);
     gl.uniform4f(this.uView, 0, 0, 0, 0);
+  }
+
+  // a camera zoom on everything drawn from here on (TS and Rust alike): screen = p * s + (ox, oy). zoom() resets it
+  zoom(s = 1, ox = 0, oy = 0): void {
+    this.flush();
+    this.gl.uniform3f(this.uZoom, s, ox, oy);
   }
 
   // ---- canvas-like state

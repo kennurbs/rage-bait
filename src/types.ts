@@ -53,7 +53,7 @@ export interface Player extends Rect {
   djT: number; // the feather: seconds of double jump left
   airJump: boolean;
   laser: { a: number; dir: number } | null;
-  parry: boolean;
+  shield: boolean;
   safe: { x: number; y: number } | null; // the last plain ground stood on unhurt (where a fall puts you back)
   // what got you there, for the death line
   fakeT?: number;
@@ -245,7 +245,7 @@ export interface SaveData {
   shame: Record<string, [number, number]>;
   best: Record<string, number>; // furthest level ever reached per mode (strikes never lower it); length + 1 = beaten
   causes: Record<string, number>; // deaths by cause (the leaderboard's nemesis)
-  seen: Record<string, number>; // boss intros already watched
+  seen: Record<string, number>; // boss intros watched this session (loadSave never restores it)
 }
 export interface Knight {
   id: number;

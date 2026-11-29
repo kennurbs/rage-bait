@@ -38,7 +38,7 @@ const PF_DEAD = 1 << 4;
 const PF_DONE = 1 << 5;
 const PF_TAUT = 1 << 6;
 const PF_AIR_JUMP = 1 << 7;
-const PF_PARRY = 1 << 8;
+const PF_SHIELD = 1 << 8;
 
 const BF_SOLID = 1 << 0;
 const BF_HIDDEN = 1 << 1;
@@ -172,7 +172,7 @@ function packPlayers(L: LevelRuntime, minimal: boolean): void {
     if (p.done) pf |= PF_DONE;
     if (p.taut) pf |= PF_TAUT;
     if (p.airJump) pf |= PF_AIR_JUMP;
-    if (p.parry) pf |= PF_PARRY;
+    if (p.shield) pf |= PF_SHIELD;
     f64View[b + 13] = pf;
     f64View[b + 16] = p.djT;
     f64View[b + 17] = p.hurtT;

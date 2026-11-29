@@ -1,1022 +1,1016 @@
 {
   "Cargo.toml": {
-    "mtime": 1795830399.1810179,
-    "seen": 1795874376.6412807,
+    "mtime": 1795843710.6761277,
+    "seen": 1795876398.3983424,
     "ast_hash": "2e9921bc71b2b7e615c91fe5e982ac84",
-    "semantic_hash": ""
+    "semantic_hash": "2e9921bc71b2b7e615c91fe5e982ac84"
   },
   "crates/ragebait-sim/Cargo.toml": {
-    "mtime": 1795830406.468044,
-    "seen": 1795874376.6412904,
+    "mtime": 1795843710.677794,
+    "seen": 1795876398.398352,
     "ast_hash": "1818c19712a266e3a60bd287bd4cdef4",
-    "semantic_hash": ""
+    "semantic_hash": "1818c19712a266e3a60bd287bd4cdef4"
   },
   "crates/ragebait-sim/src/chain.rs": {
-    "mtime": 1795830296.5576487,
-    "seen": 1795874376.641295,
+    "mtime": 1795843710.677863,
+    "seen": 1795876398.3983552,
     "ast_hash": "9e3c7069f24422aec34b23a4088d84f2",
-    "semantic_hash": ""
+    "semantic_hash": "9e3c7069f24422aec34b23a4088d84f2"
   },
   "crates/ragebait-sim/src/lib.rs": {
-    "mtime": 1795872552.332995,
-    "seen": 1795874376.6412976,
+    "mtime": 1795843710.6779063,
+    "seen": 1795876398.398357,
     "ast_hash": "40ff61defebfa53a6a2c6bfbb4662224",
-    "semantic_hash": ""
+    "semantic_hash": "40ff61defebfa53a6a2c6bfbb4662224"
   },
   "crates/ragebait-sim/src/particles.rs": {
-    "mtime": 1795830319.8307323,
-    "seen": 1795874376.6413,
+    "mtime": 1795843710.6779063,
+    "seen": 1795876398.3983583,
     "ast_hash": "235540299aac5ff280dfa1d85fc784ff",
-    "semantic_hash": ""
+    "semantic_hash": "235540299aac5ff280dfa1d85fc784ff"
   },
   "crates/ragebait-sim/src/physics.rs": {
-    "mtime": 1795872552.3331718,
-    "seen": 1795874376.641302,
+    "mtime": 1795843710.6779063,
+    "seen": 1795876398.3983595,
     "ast_hash": "92e7408bc7abec1a4090ff0af22ae463",
-    "semantic_hash": ""
+    "semantic_hash": "92e7408bc7abec1a4090ff0af22ae463"
   },
   "crates/ragebait-sim/src/render.rs": {
-    "mtime": 1795872552.3332713,
-    "seen": 1795874376.6413045,
+    "mtime": 1795843710.6779063,
+    "seen": 1795876398.3983612,
     "ast_hash": "a80db1ee7ae0d02865901f63a42bd508",
-    "semantic_hash": ""
+    "semantic_hash": "a80db1ee7ae0d02865901f63a42bd508"
   },
   "crates/ragebait-sim/src/types.rs": {
-    "mtime": 1795872552.3333237,
-    "seen": 1795874376.6413062,
+    "mtime": 1795843710.6781278,
+    "seen": 1795876398.3983624,
     "ast_hash": "4a6d4f74c9fffe0fdbee7bbe375d7d10",
-    "semantic_hash": ""
+    "semantic_hash": "4a6d4f74c9fffe0fdbee7bbe375d7d10"
   },
   "package.json": {
-    "mtime": 1795872552.3336294,
-    "seen": 1795874376.6413078,
+    "mtime": 1795843710.6798337,
+    "seen": 1795876398.3983636,
     "ast_hash": "9f483bbde0ff8c216d4a61d3ddd8a07e",
-    "semantic_hash": ""
+    "semantic_hash": "9f483bbde0ff8c216d4a61d3ddd8a07e"
   },
   "src/art.ts": {
-    "mtime": 1795872552.3430638,
-    "seen": 1795874376.6413095,
+    "mtime": 1795843710.705384,
+    "seen": 1795876398.3983643,
     "ast_hash": "5622a0c1160f1b008b4a75b467a9aeba",
-    "semantic_hash": ""
+    "semantic_hash": "5622a0c1160f1b008b4a75b467a9aeba"
   },
   "src/audio.ts": {
-    "mtime": 1795872552.3432467,
-    "seen": 1795874376.6413107,
+    "mtime": 1795843710.7054968,
+    "seen": 1795876398.3983655,
     "ast_hash": "06ef51d3de6bd1520361137dbeb7d252",
-    "semantic_hash": ""
+    "semantic_hash": "06ef51d3de6bd1520361137dbeb7d252"
   },
   "src/bosses.ts": {
-    "mtime": 1795872552.3435774,
-    "seen": 1795874376.6413126,
-    "ast_hash": "b22604e6e59b9e455e2f73345639b768",
-    "semantic_hash": ""
+    "mtime": 1795875574.818208,
+    "seen": 1795876398.3983665,
+    "ast_hash": "fd2995d3749d5555ffb6f2a9290b12c2",
+    "semantic_hash": "fd2995d3749d5555ffb6f2a9290b12c2"
   },
   "src/console.ts": {
-    "mtime": 1795872552.343633,
-    "seen": 1795874376.6413136,
+    "mtime": 1795843710.7060392,
+    "seen": 1795876398.3983672,
     "ast_hash": "f5746ea644ab545c03654c10e14f0750",
-    "semantic_hash": ""
+    "semantic_hash": "f5746ea644ab545c03654c10e14f0750"
   },
   "src/constants.ts": {
-    "mtime": 1795872552.343665,
-    "seen": 1795874376.6413147,
+    "mtime": 1795843710.7061791,
+    "seen": 1795876398.398368,
     "ast_hash": "a474729dc3ae7accde4f39d31e6d9f72",
-    "semantic_hash": ""
+    "semantic_hash": "a474729dc3ae7accde4f39d31e6d9f72"
   },
   "src/cutscenes.ts": {
-    "mtime": 1795872552.3437903,
-    "seen": 1795874376.6413162,
+    "mtime": 1795843710.7064128,
+    "seen": 1795876398.398369,
     "ast_hash": "5df884a00256adb608b4e85daada5439",
-    "semantic_hash": ""
+    "semantic_hash": "5df884a00256adb608b4e85daada5439"
   },
   "src/draw.ts": {
-    "mtime": 1795872552.343919,
-    "seen": 1795874376.6413178,
-    "ast_hash": "fd5b424a9b9746b96b29d6a3b868bfe8",
-    "semantic_hash": ""
+    "mtime": 1795875574.818478,
+    "seen": 1795876398.3983698,
+    "ast_hash": "727efd49a3aa10ab7d0ffe3b7ae1085d",
+    "semantic_hash": "727efd49a3aa10ab7d0ffe3b7ae1085d"
   },
   "src/fx-data.ts": {
-    "mtime": 1795872552.3439384,
-    "seen": 1795874376.6413188,
+    "mtime": 1795843710.7066314,
+    "seen": 1795876398.3983707,
     "ast_hash": "33b241f30c9b6867fc898e16bda2ae6c",
-    "semantic_hash": ""
+    "semantic_hash": "33b241f30c9b6867fc898e16bda2ae6c"
   },
   "src/game.ts": {
-    "mtime": 1795872552.3442318,
-    "seen": 1795874376.6413205,
-    "ast_hash": "925bb83b90036f387a049e55f8c5150b",
-    "semantic_hash": ""
+    "mtime": 1795875574.8186696,
+    "seen": 1795876398.3983717,
+    "ast_hash": "bea705f525e20c99f17f9b8ace0cc0dd",
+    "semantic_hash": "bea705f525e20c99f17f9b8ace0cc0dd"
   },
   "src/gfx.ts": {
-    "mtime": 1795872552.3443093,
-    "seen": 1795874376.6413217,
+    "mtime": 1795843710.7068448,
+    "seen": 1795876398.3983727,
     "ast_hash": "83d46070f52c722607a7a76a76116632",
-    "semantic_hash": ""
+    "semantic_hash": "83d46070f52c722607a7a76a76116632"
   },
   "src/helpers.ts": {
-    "mtime": 1795830258.5855122,
-    "seen": 1795874376.641323,
+    "mtime": 1795843710.7069118,
+    "seen": 1795876398.3983734,
     "ast_hash": "dc2103c6f6984e6db683dbedc120255c",
-    "semantic_hash": ""
+    "semantic_hash": "dc2103c6f6984e6db683dbedc120255c"
   },
   "src/level.ts": {
-    "mtime": 1795872552.3444371,
-    "seen": 1795874376.6413245,
-    "ast_hash": "950458e4e88aa7a35ca09cacd5cc4cec",
-    "semantic_hash": ""
+    "mtime": 1795875574.8190737,
+    "seen": 1795876398.3983746,
+    "ast_hash": "909a1c775a95959cb7c550f713971c6b",
+    "semantic_hash": "909a1c775a95959cb7c550f713971c6b"
   },
   "src/lines.ts": {
-    "mtime": 1795872552.344475,
-    "seen": 1795874376.6413257,
+    "mtime": 1795843710.7070994,
+    "seen": 1795876398.3983755,
     "ast_hash": "38188fece26f4b6b684da0e8310d7bac",
-    "semantic_hash": ""
+    "semantic_hash": "38188fece26f4b6b684da0e8310d7bac"
   },
   "src/menus.ts": {
-    "mtime": 1795872552.344557,
-    "seen": 1795874376.6413276,
+    "mtime": 1795843710.7072365,
+    "seen": 1795876398.3983765,
     "ast_hash": "000fa42a63f461db8235caa3b8326121",
-    "semantic_hash": ""
+    "semantic_hash": "000fa42a63f461db8235caa3b8326121"
   },
   "src/multi/levels/01-hold-the-door.ts": {
-    "mtime": 1795830400.3310034,
-    "seen": 1795874376.641329,
+    "mtime": 1795843710.7072897,
+    "seen": 1795876398.3983774,
     "ast_hash": "1ee58de6c8358e377137d440aa1bcd3b",
-    "semantic_hash": ""
+    "semantic_hash": "1ee58de6c8358e377137d440aa1bcd3b"
   },
   "src/multi/levels/02-boost.ts": {
-    "mtime": 1795830400.331209,
-    "seen": 1795874376.6413307,
+    "mtime": 1795843710.7073233,
+    "seen": 1795876398.3983781,
     "ast_hash": "e05d0c1621f8233c49a66eae22c6659e",
-    "semantic_hash": ""
+    "semantic_hash": "e05d0c1621f8233c49a66eae22c6659e"
   },
   "src/multi/levels/03-angry-plate.ts": {
-    "mtime": 1795830400.331413,
-    "seen": 1795874376.6413321,
+    "mtime": 1795843710.7073233,
+    "seen": 1795876398.3983796,
     "ast_hash": "99d0d394a8cc0af9ce0ae095b45585e6",
-    "semantic_hash": ""
+    "semantic_hash": "99d0d394a8cc0af9ce0ae095b45585e6"
   },
   "src/multi/levels/04-two-keys.ts": {
-    "mtime": 1795830400.331629,
-    "seen": 1795874376.6413338,
+    "mtime": 1795843710.7073233,
+    "seen": 1795876398.3983803,
     "ast_hash": "bbd17dfac6c5deca92a8d1a1f02823ea",
-    "semantic_hash": ""
+    "semantic_hash": "bbd17dfac6c5deca92a8d1a1f02823ea"
   },
   "src/multi/levels/05-going-up.ts": {
-    "mtime": 1795830400.3318372,
-    "seen": 1795874376.641335,
+    "mtime": 1795843710.7073233,
+    "seen": 1795876398.3983812,
     "ast_hash": "f3f4508bc3a69a63040dde3c4a964518",
-    "semantic_hash": ""
+    "semantic_hash": "f3f4508bc3a69a63040dde3c4a964518"
   },
   "src/multi/levels/06-two-lanes.ts": {
-    "mtime": 1795830400.3320496,
-    "seen": 1795874376.6413362,
+    "mtime": 1795843710.7073233,
+    "seen": 1795876398.3983824,
     "ast_hash": "a9309a268e63b41fcaff1a19a83c55de",
-    "semantic_hash": ""
+    "semantic_hash": "a9309a268e63b41fcaff1a19a83c55de"
   },
   "src/multi/levels/07-weight-limit.ts": {
-    "mtime": 1795830664.8849735,
-    "seen": 1795874376.6413376,
+    "mtime": 1795843710.7073233,
+    "seen": 1795876398.3983831,
     "ast_hash": "80911bcabbe956b3746562a0bf409974",
-    "semantic_hash": ""
+    "semantic_hash": "80911bcabbe956b3746562a0bf409974"
   },
   "src/multi/levels/08-swap-meet.ts": {
-    "mtime": 1795830400.3324392,
-    "seen": 1795874376.6413388,
+    "mtime": 1795843710.7073233,
+    "seen": 1795876398.3983839,
     "ast_hash": "edfb48a199395f63ba2be1c5f1bcf099",
-    "semantic_hash": ""
+    "semantic_hash": "edfb48a199395f63ba2be1c5f1bcf099"
   },
   "src/multi/levels/09-crate-expectations.ts": {
-    "mtime": 1795830400.3326454,
-    "seen": 1795874376.6413405,
+    "mtime": 1795843710.7073233,
+    "seen": 1795876398.3983848,
     "ast_hash": "eea1fa69506ca3516382a81097c84857",
-    "semantic_hash": ""
+    "semantic_hash": "eea1fa69506ca3516382a81097c84857"
   },
   "src/multi/levels/10-trust-issues.ts": {
-    "mtime": 1795830643.1645007,
-    "seen": 1795874376.6413417,
+    "mtime": 1795843710.7073233,
+    "seen": 1795876398.398386,
     "ast_hash": "683ad7df2162ebfde536623f0e4d6ca8",
-    "semantic_hash": ""
+    "semantic_hash": "683ad7df2162ebfde536623f0e4d6ca8"
   },
   "src/multi/levels/11-hot-potato.ts": {
-    "mtime": 1795830400.3330564,
-    "seen": 1795874376.6413429,
+    "mtime": 1795843710.7073233,
+    "seen": 1795876398.3983867,
     "ast_hash": "10330df81d39cdb9621ae99dcb9532fd",
-    "semantic_hash": ""
+    "semantic_hash": "10330df81d39cdb9621ae99dcb9532fd"
   },
   "src/multi/levels/12-switcheroo.ts": {
-    "mtime": 1795830400.3332572,
-    "seen": 1795874376.6413445,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3983881,
     "ast_hash": "08cf214e727f29f376c28de326fd801a",
-    "semantic_hash": ""
+    "semantic_hash": "08cf214e727f29f376c28de326fd801a"
   },
   "src/multi/levels/13-chain-reaction.ts": {
-    "mtime": 1795830400.333459,
-    "seen": 1795874376.6413457,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.398389,
     "ast_hash": "50685692332e6b10a7bb25c59b986369",
-    "semantic_hash": ""
+    "semantic_hash": "50685692332e6b10a7bb25c59b986369"
   },
   "src/multi/levels/14-gravity-split.ts": {
-    "mtime": 1795830400.333683,
-    "seen": 1795874376.6413472,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.39839,
     "ast_hash": "864fd1ab42b8fdd6f5d4feb147ef72f4",
-    "semantic_hash": ""
+    "semantic_hash": "864fd1ab42b8fdd6f5d4feb147ef72f4"
   },
   "src/multi/levels/15-detonator.ts": {
-    "mtime": 1795830400.3338857,
-    "seen": 1795874376.6413484,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3983908,
     "ast_hash": "7cfdbd9a2815b85f2a01f8545a9f2380",
-    "semantic_hash": ""
+    "semantic_hash": "7cfdbd9a2815b85f2a01f8545a9f2380"
   },
   "src/multi/levels/16-the-see-saw.ts": {
-    "mtime": 1795830400.334099,
-    "seen": 1795874376.6413496,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3983917,
     "ast_hash": "7b5dcd6fef3028a0156729b87362f796",
-    "semantic_hash": ""
+    "semantic_hash": "7b5dcd6fef3028a0156729b87362f796"
   },
   "src/multi/levels/17-mimic-city.ts": {
-    "mtime": 1795830400.334298,
-    "seen": 1795874376.641351,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.398393,
     "ast_hash": "8301f6216a873779865473257abfb54c",
-    "semantic_hash": ""
+    "semantic_hash": "8301f6216a873779865473257abfb54c"
   },
   "src/multi/levels/18-rope-a-dope.ts": {
-    "mtime": 1795830400.3345044,
-    "seen": 1795874376.6413522,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3983936,
     "ast_hash": "4ed11de0621f1e0bb63d1b8794d41a09",
-    "semantic_hash": ""
+    "semantic_hash": "4ed11de0621f1e0bb63d1b8794d41a09"
   },
   "src/multi/levels/19-the-big-push.ts": {
-    "mtime": 1795830400.3348837,
-    "seen": 1795874376.6413538,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3983943,
     "ast_hash": "ff420465559f9dceb0999e9d8d567438",
-    "semantic_hash": ""
+    "semantic_hash": "ff420465559f9dceb0999e9d8d567438"
   },
   "src/multi/levels/20-no-way-out.ts": {
-    "mtime": 1795830643.1647983,
-    "seen": 1795874376.6413553,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.398395,
     "ast_hash": "bb36535971cc936b3230fd2daa50fef8",
-    "semantic_hash": ""
+    "semantic_hash": "bb36535971cc936b3230fd2daa50fef8"
   },
   "src/multi/levels/21-laser-gate.ts": {
-    "mtime": 1795830400.3354826,
-    "seen": 1795874376.64136,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3983967,
     "ast_hash": "d0b26ad1c740fb22647979552ee0305c",
-    "semantic_hash": ""
+    "semantic_hash": "d0b26ad1c740fb22647979552ee0305c"
   },
   "src/multi/levels/22-ladder-boost.ts": {
-    "mtime": 1795830400.335745,
-    "seen": 1795874376.6413617,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3983974,
     "ast_hash": "fcfed843509ec734b4e06882e9f3fdcd",
-    "semantic_hash": ""
+    "semantic_hash": "fcfed843509ec734b4e06882e9f3fdcd"
   },
   "src/multi/levels/23-crate-relay.ts": {
-    "mtime": 1795830400.3359902,
-    "seen": 1795874376.641363,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3983984,
     "ast_hash": "2f4b7b3a3e98b91f0bb431296166f6f4",
-    "semantic_hash": ""
+    "semantic_hash": "2f4b7b3a3e98b91f0bb431296166f6f4"
   },
   "src/multi/levels/24-double-lift.ts": {
-    "mtime": 1795830400.3362346,
-    "seen": 1795874376.6413643,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.398399,
     "ast_hash": "0315ad0efe718d67c89e5d78a309fa3d",
-    "semantic_hash": ""
+    "semantic_hash": "0315ad0efe718d67c89e5d78a309fa3d"
   },
   "src/multi/levels/25-speed-trap.ts": {
-    "mtime": 1795830400.336476,
-    "seen": 1795874376.6413658,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984003,
     "ast_hash": "5a54d276ba83943989051e644047d5c4",
-    "semantic_hash": ""
+    "semantic_hash": "5a54d276ba83943989051e644047d5c4"
   },
   "src/multi/levels/26-mirror-twins.ts": {
-    "mtime": 1795830400.3367434,
-    "seen": 1795874376.641367,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984015,
     "ast_hash": "825305c006fa48a0ceb7b393f06a8373",
-    "semantic_hash": ""
+    "semantic_hash": "825305c006fa48a0ceb7b393f06a8373"
   },
   "src/multi/levels/27-ceiling-walk.ts": {
-    "mtime": 1795830400.3369846,
-    "seen": 1795874376.6413686,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984022,
     "ast_hash": "c47d4f77a9a01827378354d61bcb9b51",
-    "semantic_hash": ""
+    "semantic_hash": "c47d4f77a9a01827378354d61bcb9b51"
   },
   "src/multi/levels/28-false-floor.ts": {
-    "mtime": 1795830635.0438662,
-    "seen": 1795874376.6413698,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984034,
     "ast_hash": "31c4d03f2cebbdea852d515d62fc3489",
-    "semantic_hash": ""
+    "semantic_hash": "31c4d03f2cebbdea852d515d62fc3489"
   },
   "src/multi/levels/29-crusher-tag.ts": {
-    "mtime": 1795830400.3374715,
-    "seen": 1795874376.6413713,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984041,
     "ast_hash": "cae018ed230520cc199970dfff0e8db8",
-    "semantic_hash": ""
+    "semantic_hash": "cae018ed230520cc199970dfff0e8db8"
   },
   "src/multi/levels/30-red-light-duo.ts": {
-    "mtime": 1795830400.337923,
-    "seen": 1795874376.6413727,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.398405,
     "ast_hash": "07bed60c4040b04b98e80a304d17f0ef",
-    "semantic_hash": ""
+    "semantic_hash": "07bed60c4040b04b98e80a304d17f0ef"
   },
   "src/multi/levels/31-swap-elevator.ts": {
-    "mtime": 1795830400.3382583,
-    "seen": 1795874376.6413739,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984058,
     "ast_hash": "40f51ab592111a71e34084415e80ccd4",
-    "semantic_hash": ""
+    "semantic_hash": "40f51ab592111a71e34084415e80ccd4"
   },
   "src/multi/levels/32-mimic-gauntlet.ts": {
-    "mtime": 1795830400.3384736,
-    "seen": 1795874376.6413753,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984067,
     "ast_hash": "11ae7b9ea0f6d774151d7abd384cc7cb",
-    "semantic_hash": ""
+    "semantic_hash": "11ae7b9ea0f6d774151d7abd384cc7cb"
   },
   "src/multi/levels/33-headstack-hotel.ts": {
-    "mtime": 1795830400.3386784,
-    "seen": 1795874376.6413765,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984077,
     "ast_hash": "d4488ad4650d2cde1898da7d1b1af447",
-    "semantic_hash": ""
+    "semantic_hash": "d4488ad4650d2cde1898da7d1b1af447"
   },
   "src/multi/levels/34-lag-swap.ts": {
-    "mtime": 1795830400.3388772,
-    "seen": 1795874376.6413782,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984084,
     "ast_hash": "c46c5d96a413dd898ecadb70fcb6adb2",
-    "semantic_hash": ""
+    "semantic_hash": "c46c5d96a413dd898ecadb70fcb6adb2"
   },
   "src/multi/levels/35-split-lanes-ii.ts": {
-    "mtime": 1795830400.3390882,
-    "seen": 1795874376.6413796,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984094,
     "ast_hash": "85363d3bf20b9732450dd693f93633d9",
-    "semantic_hash": ""
+    "semantic_hash": "85363d3bf20b9732450dd693f93633d9"
   },
   "src/multi/levels/36-bridge-collapse.ts": {
-    "mtime": 1795830665.5499759,
-    "seen": 1795874376.641381,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984103,
     "ast_hash": "159ef8996e12d62325ac87cf2a6ffebd",
-    "semantic_hash": ""
+    "semantic_hash": "159ef8996e12d62325ac87cf2a6ffebd"
   },
   "src/multi/levels/37-trapdoor-relay.ts": {
-    "mtime": 1795830400.3394833,
-    "seen": 1795874376.6413825,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984113,
     "ast_hash": "66a48efb5754aaf2b437a9ddea6e42e9",
-    "semantic_hash": ""
+    "semantic_hash": "66a48efb5754aaf2b437a9ddea6e42e9"
   },
   "src/multi/levels/38-fakeout-plaza.ts": {
-    "mtime": 1795830400.3397925,
-    "seen": 1795874376.6413834,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.398412,
     "ast_hash": "855ad2ba2e9d00082a0e3f9aa670c5ff",
-    "semantic_hash": ""
+    "semantic_hash": "855ad2ba2e9d00082a0e3f9aa670c5ff"
   },
   "src/multi/levels/39-twin-saws.ts": {
-    "mtime": 1795830400.3400593,
-    "seen": 1795874376.6413846,
+    "mtime": 1795843710.7075024,
+    "seen": 1795876398.3984127,
     "ast_hash": "ce772125ef3273d0a4ec2ca0cab26ff3",
-    "semantic_hash": ""
+    "semantic_hash": "ce772125ef3273d0a4ec2ca0cab26ff3"
   },
   "src/multi/levels/40-co-op-finale.ts": {
-    "mtime": 1795830400.340321,
-    "seen": 1795874376.6413863,
+    "mtime": 1795843710.7079825,
+    "seen": 1795876398.3984137,
     "ast_hash": "fe97bd5df05c17a8b607115812c30413",
-    "semantic_hash": ""
+    "semantic_hash": "fe97bd5df05c17a8b607115812c30413"
   },
   "src/multi/mode.ts": {
-    "mtime": 1795872552.344611,
-    "seen": 1795874376.6413872,
+    "mtime": 1795843710.708097,
+    "seen": 1795876398.3984146,
     "ast_hash": "d9c2fe5bde379d67adccde7fc91ba92f",
-    "semantic_hash": ""
+    "semantic_hash": "d9c2fe5bde379d67adccde7fc91ba92f"
   },
   "src/save.ts": {
-    "mtime": 1795872552.344641,
-    "seen": 1795874376.6413887,
+    "mtime": 1795843710.7082071,
+    "seen": 1795876398.3984158,
     "ast_hash": "7b744c57d00b3b99bfdd9c971772bb2c",
-    "semantic_hash": ""
+    "semantic_hash": "7b744c57d00b3b99bfdd9c971772bb2c"
   },
   "src/sim/bridge.ts": {
-    "mtime": 1795872552.3447356,
-    "seen": 1795874376.64139,
+    "mtime": 1795843710.7083461,
+    "seen": 1795876398.398417,
     "ast_hash": "e3e02b59d700d6de37e75da1f26c9a91",
-    "semantic_hash": ""
+    "semantic_hash": "e3e02b59d700d6de37e75da1f26c9a91"
   },
   "src/singles/levels/01-just-walk-right.ts": {
-    "mtime": 1795830643.1650217,
-    "seen": 1795874376.641391,
+    "mtime": 1795843710.7084367,
+    "seen": 1795876398.3984177,
     "ast_hash": "5385c32149a6210b82942169e080d31a",
-    "semantic_hash": ""
+    "semantic_hash": "5385c32149a6210b82942169e080d31a"
   },
   "src/singles/levels/02-mind-your-step.ts": {
-    "mtime": 1795830400.316022,
-    "seen": 1795874376.6413925,
+    "mtime": 1795843710.7084765,
+    "seen": 1795876398.3984184,
     "ast_hash": "f02e88682aa6d1fbd4f929a73c9728e9",
-    "semantic_hash": ""
+    "semantic_hash": "f02e88682aa6d1fbd4f929a73c9728e9"
   },
   "src/singles/levels/03-low-ceiling.ts": {
-    "mtime": 1795830400.3170218,
-    "seen": 1795874376.6413937,
+    "mtime": 1795843710.7084765,
+    "seen": 1795876398.3984191,
     "ast_hash": "626e328ec5ea73b9acbaa00f98323681",
-    "semantic_hash": ""
+    "semantic_hash": "626e328ec5ea73b9acbaa00f98323681"
   },
   "src/singles/levels/04-up-is-down.ts": {
-    "mtime": 1795830400.3182323,
-    "seen": 1795874376.6413949,
+    "mtime": 1795843710.7084765,
+    "seen": 1795876398.3984203,
     "ast_hash": "be70bed598462cff09f87a231288af73",
-    "semantic_hash": ""
+    "semantic_hash": "be70bed598462cff09f87a231288af73"
   },
   "src/singles/levels/05-commitment-issues.ts": {
-    "mtime": 1795830400.3185654,
-    "seen": 1795874376.6413965,
+    "mtime": 1795843710.7084765,
+    "seen": 1795876398.3984213,
     "ast_hash": "48ae32973a4965ba1e70d4dc1c259435",
-    "semantic_hash": ""
+    "semantic_hash": "48ae32973a4965ba1e70d4dc1c259435"
   },
   "src/singles/levels/06-wrong-way.ts": {
-    "mtime": 1795830400.3188636,
-    "seen": 1795874376.6413977,
+    "mtime": 1795843710.7084765,
+    "seen": 1795876398.398422,
     "ast_hash": "047958bea811444e38e95a1a202df820",
-    "semantic_hash": ""
+    "semantic_hash": "047958bea811444e38e95a1a202df820"
   },
   "src/singles/levels/07-safe-spot.ts": {
-    "mtime": 1795830400.3191915,
-    "seen": 1795874376.6413991,
+    "mtime": 1795843710.7084765,
+    "seen": 1795876398.398423,
     "ast_hash": "e837f54d101e84b351a4891e4929f530",
-    "semantic_hash": ""
+    "semantic_hash": "e837f54d101e84b351a4891e4929f530"
   },
   "src/singles/levels/08-behind-you.ts": {
-    "mtime": 1795830643.1652145,
-    "seen": 1795874376.6414006,
+    "mtime": 1795843710.7084765,
+    "seen": 1795876398.398424,
     "ast_hash": "751268e32c7e02d6bb895de24eb26c64",
-    "semantic_hash": ""
+    "semantic_hash": "751268e32c7e02d6bb895de24eb26c64"
   },
   "src/singles/levels/09-input-lag.ts": {
-    "mtime": 1795830400.3202415,
-    "seen": 1795874376.6414018,
+    "mtime": 1795843710.7084765,
+    "seen": 1795876398.3984246,
     "ast_hash": "3c113ca08061433a503a9b0929803f70",
-    "semantic_hash": ""
+    "semantic_hash": "3c113ca08061433a503a9b0929803f70"
   },
   "src/singles/levels/10-the-warden.ts": {
-    "mtime": 1795872552.3447597,
-    "seen": 1795874376.6414032,
+    "mtime": 1795843710.7084765,
+    "seen": 1795876398.3984256,
     "ast_hash": "1ac29b96029e45ad9aadaeed71fae3a9",
-    "semantic_hash": ""
+    "semantic_hash": "1ac29b96029e45ad9aadaeed71fae3a9"
   },
   "src/singles/levels/11-groundwork.ts": {
-    "mtime": 1795830636.7618725,
-    "seen": 1795874376.6414046,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984265,
     "ast_hash": "14ab03e1689633a5a488a5f4e0e982b4",
-    "semantic_hash": ""
+    "semantic_hash": "14ab03e1689633a5a488a5f4e0e982b4"
   },
   "src/singles/levels/12-gravity-well.ts": {
-    "mtime": 1795830400.321231,
-    "seen": 1795874376.641406,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984275,
     "ast_hash": "fccf3c24a1ea466494450676de479f2c",
-    "semantic_hash": ""
+    "semantic_hash": "fccf3c24a1ea466494450676de479f2c"
   },
   "src/singles/levels/13-saw-alley.ts": {
-    "mtime": 1795830400.3215616,
-    "seen": 1795874376.6414073,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984282,
     "ast_hash": "829c1b5d52387540f41c9d1c2ec7846b",
-    "semantic_hash": ""
+    "semantic_hash": "829c1b5d52387540f41c9d1c2ec7846b"
   },
   "src/singles/levels/14-flip-flop.ts": {
-    "mtime": 1795830400.3219733,
-    "seen": 1795874376.6414087,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.398429,
     "ast_hash": "95d00d886ef5083c6f321fd36438ffd6",
-    "semantic_hash": ""
+    "semantic_hash": "95d00d886ef5083c6f321fd36438ffd6"
   },
   "src/singles/levels/15-mirror-maze.ts": {
-    "mtime": 1795830400.3222144,
-    "seen": 1795874376.64141,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984299,
     "ast_hash": "fa8ba85bfbc2abe367eb96efc833d32c",
-    "semantic_hash": ""
+    "semantic_hash": "fa8ba85bfbc2abe367eb96efc833d32c"
   },
   "src/singles/levels/16-thin-ice.ts": {
-    "mtime": 1795830400.322432,
-    "seen": 1795874376.6414113,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984308,
     "ast_hash": "7f3fc4f4e97a568d171bf6e3b53f6332",
-    "semantic_hash": ""
+    "semantic_hash": "7f3fc4f4e97a568d171bf6e3b53f6332"
   },
   "src/singles/levels/17-the-betrayal.ts": {
-    "mtime": 1795830400.32265,
-    "seen": 1795874376.641413,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984423,
     "ast_hash": "8db2e3a2bd9bc077be233755253b32bd",
-    "semantic_hash": ""
+    "semantic_hash": "8db2e3a2bd9bc077be233755253b32bd"
   },
   "src/singles/levels/18-crusher-gauntlet.ts": {
-    "mtime": 1795830400.3228626,
-    "seen": 1795874376.6414142,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984437,
     "ast_hash": "dc78b4cab26df434260e86bb0416833b",
-    "semantic_hash": ""
+    "semantic_hash": "dc78b4cab26df434260e86bb0416833b"
   },
   "src/singles/levels/19-chaos-engine.ts": {
-    "mtime": 1795830400.3231792,
-    "seen": 1795874376.6414154,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984451,
     "ast_hash": "889e01ee26da89dc2495bf1351817e39",
-    "semantic_hash": ""
+    "semantic_hash": "889e01ee26da89dc2495bf1351817e39"
   },
   "src/singles/levels/20-the-undertaker.ts": {
-    "mtime": 1795872552.3447597,
-    "seen": 1795874376.6414168,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984458,
     "ast_hash": "1bde93453abfc00fc245e5d7ded8c98d",
-    "semantic_hash": ""
+    "semantic_hash": "1bde93453abfc00fc245e5d7ded8c98d"
   },
   "src/singles/levels/21-leap-of-faith.ts": {
-    "mtime": 1795830464.0682514,
-    "seen": 1795874376.6414194,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984466,
     "ast_hash": "b92ad4ff732630a0ef55211dcb171d28",
-    "semantic_hash": ""
+    "semantic_hash": "b92ad4ff732630a0ef55211dcb171d28"
   },
   "src/singles/levels/22-gotta-go-fast.ts": {
-    "mtime": 1795830638.6368792,
-    "seen": 1795874376.6414208,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.398448,
     "ast_hash": "24f1b855390d6f214c935a8d35e44b5f",
-    "semantic_hash": ""
+    "semantic_hash": "24f1b855390d6f214c935a8d35e44b5f"
   },
   "src/singles/levels/23-floor-is-lava.ts": {
-    "mtime": 1795830466.7102609,
-    "seen": 1795874376.641422,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.398449,
     "ast_hash": "4d3edc1ef15172e360835de56e61c6de",
-    "semantic_hash": ""
+    "semantic_hash": "4d3edc1ef15172e360835de56e61c6de"
   },
   "src/singles/levels/24-short-hop.ts": {
-    "mtime": 1795830400.325123,
-    "seen": 1795874376.6414237,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984497,
     "ast_hash": "3c2c7024ff6c758b75c5cffdac9a91f6",
-    "semantic_hash": ""
+    "semantic_hash": "3c2c7024ff6c758b75c5cffdac9a91f6"
   },
   "src/singles/levels/25-nothing-here.ts": {
-    "mtime": 1795830400.3254163,
-    "seen": 1795874376.641425,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984506,
     "ast_hash": "89af5827ac6466ea0bb2c0b64faba758",
-    "semantic_hash": ""
+    "semantic_hash": "89af5827ac6466ea0bb2c0b64faba758"
   },
   "src/singles/levels/26-red-light.ts": {
-    "mtime": 1795830400.3257287,
-    "seen": 1795874376.641426,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984516,
     "ast_hash": "57d783151125d68869de82f0a78b6c47",
-    "semantic_hash": ""
+    "semantic_hash": "57d783151125d68869de82f0a78b6c47"
   },
   "src/singles/levels/27-elevator-pitch.ts": {
-    "mtime": 1795830445.3111837,
-    "seen": 1795874376.6414275,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.3984523,
     "ast_hash": "7f56095d0244b41c7b9d6f7458137cd8",
-    "semantic_hash": ""
+    "semantic_hash": "7f56095d0244b41c7b9d6f7458137cd8"
   },
   "src/singles/levels/28-deja-vu.ts": {
-    "mtime": 1795830643.1655958,
-    "seen": 1795874376.6414287,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.398453,
     "ast_hash": "717a3cceddfd5a972e610892db4432ca",
-    "semantic_hash": ""
+    "semantic_hash": "717a3cceddfd5a972e610892db4432ca"
   },
   "src/singles/levels/29-lights-out.ts": {
-    "mtime": 1795830467.4492633,
-    "seen": 1795874376.64143,
+    "mtime": 1795843710.7087421,
+    "seen": 1795876398.398454,
     "ast_hash": "13ccd891b8a700c9ae5fbb3e35fd4ec7",
-    "semantic_hash": ""
+    "semantic_hash": "13ccd891b8a700c9ae5fbb3e35fd4ec7"
   },
   "src/singles/levels/30-old-gnasher.ts": {
-    "mtime": 1795872552.3447597,
-    "seen": 1795874376.6414313,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.3984547,
     "ast_hash": "26c213aa79ffa2b421a61e2429ac26e6",
-    "semantic_hash": ""
+    "semantic_hash": "26c213aa79ffa2b421a61e2429ac26e6"
   },
   "src/singles/levels/31-laser-tag.ts": {
-    "mtime": 1795830400.3279157,
-    "seen": 1795874376.6414325,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.3984556,
     "ast_hash": "cec9a1c42659856c45c7c79bfe0c055a",
-    "semantic_hash": ""
+    "semantic_hash": "cec9a1c42659856c45c7c79bfe0c055a"
   },
   "src/singles/levels/32-ladder-lie.ts": {
-    "mtime": 1795830400.328145,
-    "seen": 1795874376.6414342,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.3984566,
     "ast_hash": "90fc1ddfd3068578c163a144415ca47d",
-    "semantic_hash": ""
+    "semantic_hash": "90fc1ddfd3068578c163a144415ca47d"
   },
   "src/singles/levels/33-glass-floor.ts": {
-    "mtime": 1795830400.328353,
-    "seen": 1795874376.6414351,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.3984575,
     "ast_hash": "7562efd7b6b520b726bbbb8f3700bc7a",
-    "semantic_hash": ""
+    "semantic_hash": "7562efd7b6b520b726bbbb8f3700bc7a"
   },
   "src/singles/levels/34-gravity-pinball.ts": {
-    "mtime": 1795830400.3285625,
-    "seen": 1795874376.6414363,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.3984592,
     "ast_hash": "4334383042cb305ab364e372549b2202",
-    "semantic_hash": ""
+    "semantic_hash": "4334383042cb305ab364e372549b2202"
   },
   "src/singles/levels/35-shrink-ray.ts": {
-    "mtime": 1795830400.3287644,
-    "seen": 1795874376.6414378,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.39846,
     "ast_hash": "be57e3db20de808f159bae94b31023c7",
-    "semantic_hash": ""
+    "semantic_hash": "be57e3db20de808f159bae94b31023c7"
   },
   "src/singles/levels/36-strobe-light.ts": {
-    "mtime": 1795830400.3289804,
-    "seen": 1795874376.641439,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.3984606,
     "ast_hash": "ea3728804edc0445594fe59e013a30c7",
-    "semantic_hash": ""
+    "semantic_hash": "ea3728804edc0445594fe59e013a30c7"
   },
   "src/singles/levels/37-double-cross.ts": {
-    "mtime": 1795830400.329022,
-    "seen": 1795874376.6414406,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.398462,
     "ast_hash": "391ccf2304c78da285370f550ec047c6",
-    "semantic_hash": ""
+    "semantic_hash": "391ccf2304c78da285370f550ec047c6"
   },
   "src/singles/levels/38-sawtooth.ts": {
-    "mtime": 1795830443.9401789,
-    "seen": 1795874376.641442,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.398463,
     "ast_hash": "ec9b1d501d1809d1470b7aed716cd7fb",
-    "semantic_hash": ""
+    "semantic_hash": "ec9b1d501d1809d1470b7aed716cd7fb"
   },
   "src/singles/levels/39-crumble-tower.ts": {
-    "mtime": 1795830400.3302073,
-    "seen": 1795874376.6414433,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.3984637,
     "ast_hash": "40ebe2169e1194cbd95f7fb42d5871b9",
-    "semantic_hash": ""
+    "semantic_hash": "40ebe2169e1194cbd95f7fb42d5871b9"
   },
   "src/singles/levels/40-the-mimic.ts": {
-    "mtime": 1795872552.344787,
-    "seen": 1795874376.6414444,
+    "mtime": 1795843710.7091277,
+    "seen": 1795876398.3984647,
     "ast_hash": "db84cb81b44e423d86cac709ad02295b",
-    "semantic_hash": ""
+    "semantic_hash": "db84cb81b44e423d86cac709ad02295b"
   },
   "src/singles/mode.ts": {
-    "mtime": 1795872552.34482,
-    "seen": 1795874376.6414456,
+    "mtime": 1795843710.7102349,
+    "seen": 1795876398.3984656,
     "ast_hash": "54bc570ff40b82af49052bc778da77a3",
-    "semantic_hash": ""
+    "semantic_hash": "54bc570ff40b82af49052bc778da77a3"
   },
   "src/special/levels/01-tethered.ts": {
-    "mtime": 1795830643.1657763,
-    "seen": 1795874376.6414468,
+    "mtime": 1795843710.7103927,
+    "seen": 1795876398.3984663,
     "ast_hash": "4bd275eee983be9fd21aa57dfdfee2a0",
-    "semantic_hash": ""
+    "semantic_hash": "4bd275eee983be9fd21aa57dfdfee2a0"
   },
   "src/special/levels/02-haul.ts": {
-    "mtime": 1795830639.3638818,
-    "seen": 1795874376.6414483,
+    "mtime": 1795843710.7104218,
+    "seen": 1795876398.3984673,
     "ast_hash": "89769cd4ecd91d6e3043507520553037",
-    "semantic_hash": ""
+    "semantic_hash": "89769cd4ecd91d6e3043507520553037"
   },
   "src/special/levels/03-counterweight.ts": {
-    "mtime": 1795830400.3413954,
-    "seen": 1795874376.6414495,
+    "mtime": 1795843710.7104435,
+    "seen": 1795876398.3984683,
     "ast_hash": "5837d8f52394970202105abe57e03bef",
-    "semantic_hash": ""
+    "semantic_hash": "5837d8f52394970202105abe57e03bef"
   },
   "src/special/levels/04-lift-together.ts": {
-    "mtime": 1795830400.3416398,
-    "seen": 1795874376.6414506,
+    "mtime": 1795843710.710465,
+    "seen": 1795876398.3984692,
     "ast_hash": "f3243840a5f1b2c5141b5130ad23f1fd",
-    "semantic_hash": ""
+    "semantic_hash": "f3243840a5f1b2c5141b5130ad23f1fd"
   },
   "src/special/levels/05-leash.ts": {
-    "mtime": 1795830400.3418431,
-    "seen": 1795874376.641452,
+    "mtime": 1795843710.710484,
+    "seen": 1795876398.3984702,
     "ast_hash": "7c11c59003dad502d1057bdbfe42a3ff",
-    "semantic_hash": ""
+    "semantic_hash": "7c11c59003dad502d1057bdbfe42a3ff"
   },
   "src/special/levels/06-weight-limit.ts": {
-    "mtime": 1795830666.2979786,
-    "seen": 1795874376.6414533,
+    "mtime": 1795843710.7105107,
+    "seen": 1795876398.3984709,
     "ast_hash": "19e3eea875a3af4d5347fbae89461214",
-    "semantic_hash": ""
+    "semantic_hash": "19e3eea875a3af4d5347fbae89461214"
   },
   "src/special/levels/07-up-is-down-together.ts": {
-    "mtime": 1795830400.3422794,
-    "seen": 1795874376.6414547,
+    "mtime": 1795843710.7105107,
+    "seen": 1795876398.3984716,
     "ast_hash": "139f8057ef015360bfd18e1819e1d522",
-    "semantic_hash": ""
+    "semantic_hash": "139f8057ef015360bfd18e1819e1d522"
   },
   "src/special/levels/08-lift-off.ts": {
-    "mtime": 1795830641.1598883,
-    "seen": 1795874376.641456,
+    "mtime": 1795843710.7105494,
+    "seen": 1795876398.3984728,
     "ast_hash": "835e8b6d2614046b0eb406804f4076e8",
-    "semantic_hash": ""
+    "semantic_hash": "835e8b6d2614046b0eb406804f4076e8"
   },
   "src/special/levels/09-crumble-run.ts": {
-    "mtime": 1795830400.3427076,
-    "seen": 1795874376.641457,
+    "mtime": 1795843710.7105718,
+    "seen": 1795876398.3984735,
     "ast_hash": "efaa8df75a5809268a1fe3bfee698149",
-    "semantic_hash": ""
+    "semantic_hash": "efaa8df75a5809268a1fe3bfee698149"
   },
   "src/special/levels/10-the-end-together.ts": {
-    "mtime": 1795830643.1659431,
-    "seen": 1795874376.6414585,
+    "mtime": 1795843710.7105916,
+    "seen": 1795876398.3984742,
     "ast_hash": "ee0829f765f025e0a1f71642eed337a6",
-    "semantic_hash": ""
+    "semantic_hash": "ee0829f765f025e0a1f71642eed337a6"
   },
   "src/special/levels/11-short-leash.ts": {
-    "mtime": 1795830400.3431332,
-    "seen": 1795874376.64146,
+    "mtime": 1795843710.7106159,
+    "seen": 1795876398.3984752,
     "ast_hash": "22bafe84d630396c650b6c903fba132c",
-    "semantic_hash": ""
+    "semantic_hash": "22bafe84d630396c650b6c903fba132c"
   },
   "src/special/levels/12-tandem-vault.ts": {
-    "mtime": 1795830642.0728915,
-    "seen": 1795874376.6414611,
+    "mtime": 1795843710.7106318,
+    "seen": 1795876398.3984761,
     "ast_hash": "7054b94eabcf11c492339e8256665e4c",
-    "semantic_hash": ""
+    "semantic_hash": "7054b94eabcf11c492339e8256665e4c"
   },
   "src/special/levels/13-inverse-tether.ts": {
-    "mtime": 1795830400.343557,
-    "seen": 1795874376.6414626,
+    "mtime": 1795843710.710647,
+    "seen": 1795876398.398477,
     "ast_hash": "453067ba7df7bb4929d360475f6464b2",
-    "semantic_hash": ""
+    "semantic_hash": "453067ba7df7bb4929d360475f6464b2"
   },
   "src/special/levels/14-guillotine-run.ts": {
-    "mtime": 1795830400.3437672,
-    "seen": 1795874376.6414638,
+    "mtime": 1795843710.710647,
+    "seen": 1795876398.398478,
     "ast_hash": "7eb2f76bf6bc9a84180da2bd1a95eae6",
-    "semantic_hash": ""
+    "semantic_hash": "7eb2f76bf6bc9a84180da2bd1a95eae6"
   },
   "src/special/levels/15-slipknot.ts": {
-    "mtime": 1795830400.3439815,
-    "seen": 1795874376.6414745,
+    "mtime": 1795843710.7106833,
+    "seen": 1795876398.398479,
     "ast_hash": "df9091937f4def251be71620b0b811a0",
-    "semantic_hash": ""
+    "semantic_hash": "df9091937f4def251be71620b0b811a0"
   },
   "src/special/levels/16-fragile-unity.ts": {
-    "mtime": 1795830400.344188,
-    "seen": 1795874376.641477,
+    "mtime": 1795843710.7106993,
+    "seen": 1795876398.3984802,
     "ast_hash": "fbd6b971200abb8ef1a87ea3f5cdcdbb",
-    "semantic_hash": ""
+    "semantic_hash": "fbd6b971200abb8ef1a87ea3f5cdcdbb"
   },
   "src/special/levels/17-twin-hazards.ts": {
-    "mtime": 1795830400.3443804,
-    "seen": 1795874376.6414783,
+    "mtime": 1795843710.7107134,
+    "seen": 1795876398.3984811,
     "ast_hash": "630ed6c42fc153f2be8fbe0dc4b25d5a",
-    "semantic_hash": ""
+    "semantic_hash": "630ed6c42fc153f2be8fbe0dc4b25d5a"
   },
   "src/special/levels/18-the-chasm-swing.ts": {
-    "mtime": 1795830400.3446026,
-    "seen": 1795874376.6414797,
+    "mtime": 1795843710.7107341,
+    "seen": 1795876398.398482,
     "ast_hash": "8f80fc5f25ef8afdbcc1150cd41e53ab",
-    "semantic_hash": ""
+    "semantic_hash": "8f80fc5f25ef8afdbcc1150cd41e53ab"
   },
   "src/special/levels/19-chaos-bond.ts": {
-    "mtime": 1795830400.3448274,
-    "seen": 1795874376.641481,
+    "mtime": 1795843710.7107542,
+    "seen": 1795876398.3984833,
     "ast_hash": "f0efb93e317a30a8d3db6bd9454b421e",
-    "semantic_hash": ""
+    "semantic_hash": "f0efb93e317a30a8d3db6bd9454b421e"
   },
   "src/special/levels/20-eternal-bond.ts": {
-    "mtime": 1795830643.166139,
-    "seen": 1795874376.6414826,
+    "mtime": 1795843710.710772,
+    "seen": 1795876398.3984842,
     "ast_hash": "003ca83c984121fdfe3456d7fb5703af",
-    "semantic_hash": ""
+    "semantic_hash": "003ca83c984121fdfe3456d7fb5703af"
   },
   "src/special/levels/21-tug-of-war.ts": {
-    "mtime": 1795830400.345523,
-    "seen": 1795874376.6414838,
+    "mtime": 1795843710.710787,
+    "seen": 1795876398.3984852,
     "ast_hash": "69d476d63a99a0d2f8d9700b73b9ed0b",
-    "semantic_hash": ""
+    "semantic_hash": "69d476d63a99a0d2f8d9700b73b9ed0b"
   },
   "src/special/levels/22-pendulum-pit.ts": {
-    "mtime": 1795830400.3458223,
-    "seen": 1795874376.6414855,
+    "mtime": 1795843710.7108006,
+    "seen": 1795876398.398486,
     "ast_hash": "c2f53f3274e20667a6113631b7b9f2e2",
-    "semantic_hash": ""
+    "semantic_hash": "c2f53f3274e20667a6113631b7b9f2e2"
   },
   "src/special/levels/23-chain-ladder.ts": {
-    "mtime": 1795830400.346098,
-    "seen": 1795874376.6414871,
+    "mtime": 1795843710.710816,
+    "seen": 1795876398.3984873,
     "ast_hash": "5dca695a28fdd42eeedfc22494e85480",
-    "semantic_hash": ""
+    "semantic_hash": "5dca695a28fdd42eeedfc22494e85480"
   },
   "src/special/levels/24-anchor-drop.ts": {
-    "mtime": 1795830400.3463638,
-    "seen": 1795874376.6414886,
+    "mtime": 1795843710.710831,
+    "seen": 1795876398.398488,
     "ast_hash": "bbaa35fcbe1b55da2fb300be83d1ffd9",
-    "semantic_hash": ""
+    "semantic_hash": "bbaa35fcbe1b55da2fb300be83d1ffd9"
   },
   "src/special/levels/25-bungee-bounce.ts": {
-    "mtime": 1795830400.3466253,
-    "seen": 1795874376.64149,
+    "mtime": 1795843710.7108498,
+    "seen": 1795876398.3984888,
     "ast_hash": "9a8d25dfdd47012a6be255e9edaa1a2f",
-    "semantic_hash": ""
+    "semantic_hash": "9a8d25dfdd47012a6be255e9edaa1a2f"
   },
   "src/special/levels/26-speed-chain.ts": {
-    "mtime": 1795830400.346912,
-    "seen": 1795874376.6414914,
+    "mtime": 1795843710.7108703,
+    "seen": 1795876398.3984897,
     "ast_hash": "ee1961d8ad34ae0ddda4de040a387afb",
-    "semantic_hash": ""
+    "semantic_hash": "ee1961d8ad34ae0ddda4de040a387afb"
   },
   "src/special/levels/27-snag-alley.ts": {
-    "mtime": 1795830400.3471968,
-    "seen": 1795874376.641493,
+    "mtime": 1795843710.7108881,
+    "seen": 1795876398.3984907,
     "ast_hash": "46958f4676dd1599ccb282f837c2bc83",
-    "semantic_hash": ""
+    "semantic_hash": "46958f4676dd1599ccb282f837c2bc83"
   },
   "src/special/levels/28-crate-tether.ts": {
-    "mtime": 1795830400.3474698,
-    "seen": 1795874376.6414945,
+    "mtime": 1795843710.7109022,
+    "seen": 1795876398.3984916,
     "ast_hash": "869ba0b04f9aa9a271a79161d1ddead8",
-    "semantic_hash": ""
+    "semantic_hash": "869ba0b04f9aa9a271a79161d1ddead8"
   },
   "src/special/levels/29-red-light-chain.ts": {
-    "mtime": 1795830400.3477993,
-    "seen": 1795874376.6414957,
+    "mtime": 1795843710.7109177,
+    "seen": 1795876398.3984923,
     "ast_hash": "a2cef0078cb17e0beec54a23128a91e9",
-    "semantic_hash": ""
+    "semantic_hash": "a2cef0078cb17e0beec54a23128a91e9"
   },
   "src/special/levels/30-elevator-snap.ts": {
-    "mtime": 1795830400.348022,
-    "seen": 1795874376.6414974,
+    "mtime": 1795843710.7109442,
+    "seen": 1795876398.3984933,
     "ast_hash": "aec63c3e4c6fe5c98c6cbc4c05e0027a",
-    "semantic_hash": ""
+    "semantic_hash": "aec63c3e4c6fe5c98c6cbc4c05e0027a"
   },
   "src/special/levels/31-crusher-chain.ts": {
-    "mtime": 1795830400.3489485,
-    "seen": 1795874376.6414986,
+    "mtime": 1795843710.71096,
+    "seen": 1795876398.3984942,
     "ast_hash": "c16655c6cfb47ab22012be7ed4affbb2",
-    "semantic_hash": ""
+    "semantic_hash": "c16655c6cfb47ab22012be7ed4affbb2"
   },
   "src/special/levels/32-double-invert.ts": {
-    "mtime": 1795830400.349165,
-    "seen": 1795874376.6415002,
+    "mtime": 1795843710.7109761,
+    "seen": 1795876398.398495,
     "ast_hash": "bf8a80f138ae6cea2d0d9d5b47f18e03",
-    "semantic_hash": ""
+    "semantic_hash": "bf8a80f138ae6cea2d0d9d5b47f18e03"
   },
   "src/special/levels/33-head-haul.ts": {
-    "mtime": 1795830400.3493845,
-    "seen": 1795874376.6415017,
+    "mtime": 1795843710.7109914,
+    "seen": 1795876398.398496,
     "ast_hash": "7c0ac3e748a52cbee8db80e2956792d8",
-    "semantic_hash": ""
+    "semantic_hash": "7c0ac3e748a52cbee8db80e2956792d8"
   },
   "src/special/levels/34-glass-chain.ts": {
-    "mtime": 1795830400.3496003,
-    "seen": 1795874376.6415029,
+    "mtime": 1795843710.711008,
+    "seen": 1795876398.398497,
     "ast_hash": "db07bc38492ca7c9839a7dc3b0b7456e",
-    "semantic_hash": ""
+    "semantic_hash": "db07bc38492ca7c9839a7dc3b0b7456e"
   },
   "src/special/levels/35-gravity-zigzag.ts": {
-    "mtime": 1795830400.3497982,
-    "seen": 1795874376.6415043,
+    "mtime": 1795843710.7110207,
+    "seen": 1795876398.398498,
     "ast_hash": "402dfd790bd179fd15f67db49448fe79",
-    "semantic_hash": ""
+    "semantic_hash": "402dfd790bd179fd15f67db49448fe79"
   },
   "src/special/levels/36-saw-sandwich-ii.ts": {
-    "mtime": 1795830400.3500092,
-    "seen": 1795874376.6415057,
+    "mtime": 1795843710.7110367,
+    "seen": 1795876398.3984988,
     "ast_hash": "44e02974349bed845e1f44f1ad58dbe7",
-    "semantic_hash": ""
+    "semantic_hash": "44e02974349bed845e1f44f1ad58dbe7"
   },
   "src/special/levels/37-lag-tether.ts": {
-    "mtime": 1795830400.3503232,
-    "seen": 1795874376.6415071,
+    "mtime": 1795843710.7110507,
+    "seen": 1795876398.3984997,
     "ast_hash": "ced207008f028116c252027e770aab0a",
-    "semantic_hash": ""
+    "semantic_hash": "ced207008f028116c252027e770aab0a"
   },
   "src/special/levels/38-flip-chase.ts": {
-    "mtime": 1795830400.3505561,
-    "seen": 1795874376.6415083,
+    "mtime": 1795843710.711064,
+    "seen": 1795876398.3985007,
     "ast_hash": "9e952a3b2eac541b21986765d8c1716d",
-    "semantic_hash": ""
+    "semantic_hash": "9e952a3b2eac541b21986765d8c1716d"
   },
   "src/special/levels/39-rising-tether.ts": {
-    "mtime": 1795830400.3507538,
-    "seen": 1795874376.6415098,
+    "mtime": 1795843710.7110796,
+    "seen": 1795876398.3985016,
     "ast_hash": "cbfd6461add56e30abfed2d8d6127bac",
-    "semantic_hash": ""
+    "semantic_hash": "cbfd6461add56e30abfed2d8d6127bac"
   },
   "src/special/levels/40-bound-forever.ts": {
-    "mtime": 1795830400.3509934,
-    "seen": 1795874376.6415112,
+    "mtime": 1795843710.7110956,
+    "seen": 1795876398.3985026,
     "ast_hash": "26be6b3b880ff902b6d01276fed94c79",
-    "semantic_hash": ""
+    "semantic_hash": "26be6b3b880ff902b6d01276fed94c79"
   },
   "src/special/mode.ts": {
-    "mtime": 1795872552.344861,
-    "seen": 1795874376.6415126,
+    "mtime": 1795843710.711188,
+    "seen": 1795876398.3985038,
     "ast_hash": "a7d3809a5396cc279976f919fbb8bd41",
-    "semantic_hash": ""
+    "semantic_hash": "a7d3809a5396cc279976f919fbb8bd41"
   },
   "src/types.ts": {
-    "mtime": 1795872552.3449407,
-    "seen": 1795874376.641514,
+    "mtime": 1795843710.7112882,
+    "seen": 1795876398.3985047,
     "ast_hash": "6e50c1eac7173699441b8dfcda05270b",
-    "semantic_hash": ""
+    "semantic_hash": "6e50c1eac7173699441b8dfcda05270b"
   },
   "style.css": {
-    "mtime": 1795872552.3449793,
-    "seen": 1795874376.6415155,
+    "mtime": 1795843710.7114108,
+    "seen": 1795876398.398506,
     "ast_hash": "d138b33463129329492584530a49ca54",
-    "semantic_hash": ""
+    "semantic_hash": "d138b33463129329492584530a49ca54"
   },
   "tests/solve.ts": {
-    "mtime": 1795872552.345422,
-    "seen": 1795874376.6415167,
-    "ast_hash": "287505979ffb1f4c5d6666c193997651",
-    "semantic_hash": ""
+    "mtime": 1795875574.8198268,
+    "seen": 1795876398.3985066,
+    "ast_hash": "56cde706f70275755e0e62e2c7b0add8",
+    "semantic_hash": "56cde706f70275755e0e62e2c7b0add8"
   },
   "tools/build-fx.mjs": {
-    "mtime": 1795872552.3455238,
-    "seen": 1795874376.641518,
+    "mtime": 1795843710.7118077,
+    "seen": 1795876398.3985083,
     "ast_hash": "3ad16b7a11a25a671c196856609cb679",
-    "semantic_hash": ""
+    "semantic_hash": "3ad16b7a11a25a671c196856609cb679"
   },
   "tools/compare.mjs": {
-    "mtime": 1795872552.345556,
-    "seen": 1795874376.6415193,
+    "mtime": 1795843710.7120738,
+    "seen": 1795876398.398509,
     "ast_hash": "2cfcbf33478b92539e5afc13904e9404",
-    "semantic_hash": ""
+    "semantic_hash": "2cfcbf33478b92539e5afc13904e9404"
   },
   "tools/serve.mjs": {
-    "mtime": 1795872552.3456178,
-    "seen": 1795874376.641521,
+    "mtime": 1795843710.7122855,
+    "seen": 1795876398.3985097,
     "ast_hash": "7e3418d05e42139127edd2c968192f7a",
-    "semantic_hash": ""
+    "semantic_hash": "7e3418d05e42139127edd2c968192f7a"
   },
   "tools/shot.mjs": {
-    "mtime": 1795872552.3456588,
-    "seen": 1795874376.6415222,
+    "mtime": 1795843710.712335,
+    "seen": 1795876398.3985107,
     "ast_hash": "3049e7e97706efa8e0cc9fb676230f60",
-    "semantic_hash": ""
+    "semantic_hash": "3049e7e97706efa8e0cc9fb676230f60"
   },
   "tsconfig.json": {
-    "mtime": 1795830254.4174972,
-    "seen": 1795874376.6415234,
+    "mtime": 1795843710.7123876,
+    "seen": 1795876398.3985116,
     "ast_hash": "4e851c2e1b6d20f6f66d95d2a98d877d",
-    "semantic_hash": ""
+    "semantic_hash": "4e851c2e1b6d20f6f66d95d2a98d877d"
   },
   "vite.config.ts": {
-    "mtime": 1795829927.018355,
-    "seen": 1795874376.641525,
+    "mtime": 1795843710.7123876,
+    "seen": 1795876398.3985126,
     "ast_hash": "a8ef7baca30d0edea9387ec498a8fe97",
-    "semantic_hash": ""
+    "semantic_hash": "a8ef7baca30d0edea9387ec498a8fe97"
   },
   "README.md": {
-    "mtime": 1795872552.3327742,
-    "seen": 1795874376.6415262,
+    "mtime": 1795843710.6771276,
+    "seen": 1795876398.3985133,
     "ast_hash": "07f1b4424c53fe8f83ec611e5e924074",
-    "semantic_hash": ""
+    "semantic_hash": "07f1b4424c53fe8f83ec611e5e924074"
   },
   "index.html": {
-    "mtime": 1795872552.3334363,
-    "seen": 1795874376.6415277,
+    "mtime": 1795843710.6791732,
+    "seen": 1795876398.3985147,
     "ast_hash": "f145779b33d2e1ea0bf9c316dfb837ab",
-    "semantic_hash": ""
+    "semantic_hash": "f145779b33d2e1ea0bf9c316dfb837ab"
   },
   "public/assets/fx/bat.png": {
-    "mtime": 1795872552.3340297,
-    "seen": 1795874376.6415288,
+    "mtime": 1795843710.6811278,
+    "seen": 1795876398.3985155,
     "ast_hash": "105d47325f7c9b46b6e20d7eefd12cb2",
-    "semantic_hash": ""
+    "semantic_hash": "105d47325f7c9b46b6e20d7eefd12cb2"
   },
   "public/assets/fx/brazier.png": {
-    "mtime": 1795872552.3350296,
-    "seen": 1795874376.6415303,
+    "mtime": 1795843710.6868944,
+    "seen": 1795876398.3985164,
     "ast_hash": "bd46d88cc7f09a7c0464bdab98075cc5",
-    "semantic_hash": ""
+    "semantic_hash": "bd46d88cc7f09a7c0464bdab98075cc5"
   },
   "public/assets/fx/candle.png": {
-    "mtime": 1795872552.3360298,
-    "seen": 1795874376.6415317,
+    "mtime": 1795843710.689388,
+    "seen": 1795876398.3985171,
     "ast_hash": "9ea914beaf182cba081109d63bcc3eae",
-    "semantic_hash": ""
+    "semantic_hash": "9ea914beaf182cba081109d63bcc3eae"
   },
   "public/assets/fx/poof.png": {
-    "mtime": 1795872552.3370297,
-    "seen": 1795874376.641533,
+    "mtime": 1795843710.690358,
+    "seen": 1795876398.398518,
     "ast_hash": "03838d7e52398376097a267e64f6ff51",
-    "semantic_hash": ""
+    "semantic_hash": "03838d7e52398376097a267e64f6ff51"
   },
   "public/assets/fx/portal-hot.png": {
-    "mtime": 1795872552.3370297,
-    "seen": 1795874376.641534,
+    "mtime": 1795843710.6931744,
+    "seen": 1795876398.398519,
     "ast_hash": "d142faa56e2531dbe2b7d7776b21c764",
-    "semantic_hash": ""
+    "semantic_hash": "d142faa56e2531dbe2b7d7776b21c764"
   },
   "public/assets/fx/portal.png": {
-    "mtime": 1795872552.3380296,
-    "seen": 1795874376.6415355,
+    "mtime": 1795843710.6961403,
+    "seen": 1795876398.3985198,
     "ast_hash": "be0b45bfa76d937c200b9b4276d51fab",
-    "semantic_hash": ""
+    "semantic_hash": "be0b45bfa76d937c200b9b4276d51fab"
   },
   "public/assets/fx/skull.png": {
-    "mtime": 1795872552.340896,
-    "seen": 1795874376.641537,
+    "mtime": 1795843710.6990018,
+    "seen": 1795876398.398521,
     "ast_hash": "8e1342fc9d92e378e1e52cfc453f6d54",
-    "semantic_hash": ""
+    "semantic_hash": "8e1342fc9d92e378e1e52cfc453f6d54"
   },
   "public/assets/fx/torch-blue.png": {
-    "mtime": 1795872552.3410296,
-    "seen": 1795874376.6415384,
+    "mtime": 1795843710.7009983,
+    "seen": 1795876398.398522,
     "ast_hash": "df8a22d844ed49374909b40b00da7d54",
-    "semantic_hash": ""
+    "semantic_hash": "df8a22d844ed49374909b40b00da7d54"
   },
   "public/assets/fx/torch-green.png": {
-    "mtime": 1795872552.3410296,
-    "seen": 1795874376.6415396,
+    "mtime": 1795843710.70263,
+    "seen": 1795876398.3985229,
     "ast_hash": "17599647a323e839d914c52ccfbe3907",
-    "semantic_hash": ""
+    "semantic_hash": "17599647a323e839d914c52ccfbe3907"
   },
   "public/assets/fx/torch.png": {
-    "mtime": 1795872552.3420298,
-    "seen": 1795874376.6415408,
+    "mtime": 1795843710.7051263,
+    "seen": 1795876398.3985238,
     "ast_hash": "e8a95901dc04c4e383be0a25e74f3620",
-    "semantic_hash": ""
-  },
-  "package-lock.json": {
-    "mtime": 1795872817.6730828,
-    "seen": 1795874376.6415422,
-    "ast_hash": "3ab0929791e058db6cc3b83e5b85588e",
-    "semantic_hash": ""
+    "semantic_hash": "e8a95901dc04c4e383be0a25e74f3620"
   }
 }

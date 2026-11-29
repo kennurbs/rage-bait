@@ -57,8 +57,8 @@ function kit(L, b, area) {
     by: (a, z, c) => [a, a, z, c][b.phase],   // a value for phase 1, 2, 3
     set(state, extra) { b.state = state; b.st = 0; b.atk = null; if (extra) Object.assign(b, extra); },
     tick(dt) { for (const h of L.hz) if (h.boss === b && h.step) h.step(h, dt); },
-    // a stunned or hit boss drops whatever it had cast (body parts and the given kinds stay)
-    clear(...keep) { for (const h of L.hz) if (h.boss === b && h.atk && !keep.includes(h.atk)) h.gone = true; },
+    // a stunned or hit boss drops whatever it had cast (body parts, the arena's own hazards and the given kinds stay)
+    clear(...keep) { for (const h of L.hz) if (h.boss === b && h.atk && !h.arena && !keep.includes(h.atk)) h.gone = true; },
     once: {},
     cue(t, at, fn) { if (t >= at && !K.once[at]) { K.once[at] = 1; fn(); } },
   };
@@ -83,14 +83,15 @@ function grab(L, b, K, atk, onEscape, onRelease) {
     onWin() { b.safeUntil = L.t + 0.6; onEscape(); },
     onFail() { L.kill(L.player, 'boss', { boss: b, atk }); if (!L.over) { b.safeUntil = L.t + 1; (onRelease || onEscape)(); } } });
 }
-// pickups: every few seconds one pops up on a free spot of the arena (never right by you) and fades after 7 s,
-// three at most. table: [[weight, type, fake?], ...]. Its own random stream, so the boss's moves don't shift.
-function loot(L, area, spots, table) {
+// pickups: every few seconds (every .. every + spread) one pops up on a free spot of the arena (never right by you)
+// and fades after 7 s, three at most. table: [[weight, type, fake?], ...]. Its own random stream, so the boss's moves
+// don't shift.
+function loot(L, area, spots, table, every = 2.6, spread = 2.4) {
   const R = rng(31337 * (area + 1) + 7919 * L.deaths);
   let wait = 1.5;
   return (dt) => {
     if ((wait -= dt) > 0) return;
-    wait = 2.6 + R() * 2.4;
+    wait = every + R() * spread;
     const p = L.player, out = L.pickups;
     if (out.length >= 3) return;
     const free = spots.filter(([x, y]) => out.every((k) => Math.abs(k.x + 0.4 - x) + Math.abs(k.y + 0.4 - y) > 1) && Math.hypot(p.x + p.w / 2 - x, p.y + p.h / 2 - y) > 3);
@@ -124,12 +125,45 @@ function regrow(L, blk, sec = 4) {
     Object.assign(blk, { x: x0, y: y0, vy: 0, falling: false, pending: false, gone: false, flash: 0.4 }); away = 0;
   };
 }
-// the intro plays on a knight's first visit only; later attempts open straight into the fight
+// the intro and the arena tour play on a knight's first visit only, then the guide; later attempts open straight
+// into the fight
 function opening(L, b, scene, fight) {
   L.atStart(() => {
-    if (L.firstVisit(b.id)) L.playCine(scene, () => { L.markSeen(b.id); fight(true); L.openGuide(true); });
+    if (L.firstVisit(b.id)) L.playCine(scene, () => { L.markSeen(b.id); L.playCine(tour(L, B[b.id].tour), () => { fight(true); L.openGuide(true); }); });
     else fight(false);
   });
+}
+// the arena tour: the camera goes round the arena's pieces, each framed in gold (a mark that fills up) with what it
+// does. stops: [x, y, w, h, title, line] in tiles; a wide one is shown without zooming in. No flashing: the frame
+// only fills, the camera only glides
+const STOP = 2.8;
+function tour(L, stops) {
+  const at = (t) => Math.min(stops.length - 1, Math.floor(t / STOP)), end = stops.length * STOP;
+  const focus = (s) => ({ x: s[0] + s[2] / 2, y: s[1] + s[3] / 2, k: s[2] > 12 || s[3] > 6 ? 0 : 1 });
+  const dark = L.dark;   // the crypt: lit for the tour, dark again after
+  let mark = null;
+  return {
+    dur: end + 0.5,
+    update(t) {
+      L.dark = 0;
+      const i = at(t), u = t - i * STOP, s = stops[i], a = focus(stops[Math.max(0, i - 1)]), z = focus(s), k = ease(u / 0.5);
+      L.cam = { x: i ? lerp(a.x, z.x, k) : z.x, y: i ? lerp(a.y, z.y, k) : z.y, k: (i ? lerp(a.k, z.k, k) : z.k * k) * (1 - ease((t - end) / 0.5)) };
+      if (!mark || mark.i !== i) {
+        L.marks = L.marks.filter((m) => !m.tour);
+        mark = { tour: true, i, x: s[0] - 0.25, y: s[1] - 0.25, w: s[2] + 0.5, h: s[3] + 0.5, t: 0, dur: STOP - 0.3, col: '#ffd23f' };
+        L.marks.push(mark);
+      }
+      mark.t = Math.min(mark.dur, u);
+    },
+    overlay(t, ui) {
+      ui.bars();
+      if (t > end) return;
+      const i = at(t);
+      ui.label(stops[i][4], t - i * STOP);
+      ui.caption(t, i * STOP, (i + 1) * STOP - 0.05, stops[i][5]);
+    },
+    end() { L.cam = null; L.dark = dark; L.marks = L.marks.filter((m) => !m.tour); },
+  };
 }
 // a knight walking in from the left edge during a cutscene
 function walkIn(L, t, x1, dur) {
@@ -142,10 +176,14 @@ function lines(id, name, pools) {
 
 // ===================================================================================== THE WARDEN
 // Upper Halls. A giant suit of armour with a halberd, and it never moves the same way twice.
-// STOMP: a ripple of floor spikes (jump it). SWEEP: the halberd at knee height (jump). CHARGE: it runs to the
-// wall and can't stop: get over it (or onto a scaffold) and it rams the wall and is dazed.
-// Phase 2: LEAP (it lands where its shadow is) and GRAB (mash). Phase 3: the halberd thrown like a boomerang
-// (jump it going out, stay down coming back), and masonry falling from the ceiling, which dazes it too.
+// STOMP: a ripple of floor spikes (jump it). SWEEP: the halberd at knee height (jump). CHARGE: it runs at you, and
+// once it's past you it brakes and stops short: only if you got over it right by the wall (from the wall ledge, or
+// the floor just past its end) is it too late, and it rams the wall and is dazed.
+// Phase 2: LEAP (it lands where its shadow is) and GRAB (mash), and its BATTLE CRY calls four SKELETON ARCHERS into
+// nests in the side walls (out of reach: inside the wall): one at a time they draw, a dotted line shows the shot,
+// and it flies straight along it (platforms stop it). Phase 3: a second storey breaks open above each nest (8
+// archers, two drawing at once), the halberd thrown like a boomerang (jump it going out, stay down coming back), and
+// masonry falling from the ceiling, which dazes it too.
 lines('warden', 'Warden', {
   warden: ['', ['the Warden stepped on you.', 'you walked into a wall of armour.', 'too close. it is all edges.']],
   'warden:stomp': ["Warden's stomp", ['jump the stomp. every time.', 'the floor grew teeth again.', 'it stomped. you stood there.']],
@@ -158,14 +196,53 @@ lines('warden', 'Warden', {
   'warden:debris': ['falling masonry', ['the ceiling is falling. read the dust.', 'masonry. on your head.']],
   'warden:vault': ["Warden's vault", ['it can climb.', 'the scaffold was not a hiding place.', 'it landed where the red was.']],
   'warden:lob': ['lobbed halberd', ['it throws overhand too.', 'the halberd came down on your scaffold.']],
+  'warden:arrow': ['skeleton archer', ['the line was the warning.', 'four archers. one knight.', 'shot from the wall. get under something.']],
 });
 B.warden = {
   guide: {
-    stun: ['Bait its CHARGE into a wall to daze it.', 'Sword parry or falling rubble dazes too.'],
-    strike: ['Walk into it when dazed to start STRIKE.', 'Press the shown arrows (← ↑ →) in order.'],
-    dodge: ['Jump spikes & sweeps. Mash ↑ if grabbed.', 'Sparkling pickups help; dull ones trap.'],
-    icons: ['heart', 'sword', 'boots', 'feather'],
+    icons: ['heart', 'shield', 'boots', 'feather'],
+    // the guide's little stages (draw.ts): how it looks there, its stun, its attacks (in stage tiles, floor at 4)
+    look: { w: 2.2, h: 2.6, hasHalberd: true, pose: null },
+    stunned: 'dazed',
+    stunAnim(S) {   // a wall on the left. Jumped far from it, the charge brakes and stops; jumped right by it, it can't
+      const far = S.t % 7.2 < 3.6, u = S.t % 3.6;
+      S.D.R(0, 0, 14, S.FL * 30, '#3a3440'); S.D.R(12, 0, 2, S.FL * 30, '#4a4352');
+      if (far) {
+        const x = u < 1.1 ? lerp(S.W - 3.4, 3.6, clamp((u - 0.5) / 0.6, 0, 1)) : 3.6 - 1.2 * (1 - (1 - clamp((u - 1.1) / 0.4, 0, 1)) ** 2);   // past you, it brakes
+        S.boss({ x, state: u < 0.5 ? 'chargeTell' : u < 1.5 ? 'charge' : 'idle', face: u > 1.8 ? 1 : -1 });
+        S.knight(6.6, { feet: S.FL - S.arc(u, 0.5, 1.35, 3) });
+        return u < 1.5 ? 'Jumped far from the wall...' : '...it stops in time.';
+      }
+      S.boss({ x: lerp(S.W - 3.4, 0.5, clamp((u - 0.5) / 0.8, 0, 1)), state: u < 0.5 ? 'chargeTell' : u < 1.3 ? 'charge' : 'dazed' });
+      if (u > 1.3 && u < 1.7) for (let i = 0; i < 4; i++) S.D.R(16 + i * 8, (S.FL - 0.3) * 30 - (u - 1.3) * 60 - i * 6, 4, 4, '#8a8494');
+      S.knight(2.9, { feet: S.FL - S.arc(u, 0.73, 1.63, 3.1) });
+      return u < 1.3 ? 'Jump its CHARGE by a wall.' : 'Too late to stop: dazed!';
+    },
+    attacks: [
+      { name: 'SWEEP', tip: 'jump the halberd', tell: 'sweepTell', hit: 'sweep', dodge: 'jump', zone: [3, 3.3, 6.8, 0.6],
+        hz: (u) => (u >= 1.1 && u < 1.75 ? [{ atk: 'sweep', x: 3, y: 3.3, w: 6.8, h: 0.6 }] : []) },
+      { name: 'STOMP', tip: 'jump the spikes', tell: 'stompTell', hit: 'idle', dodge: 'jump', zone: [0.3, 3.5, 9.4, 0.5],
+        fx: (S, u) => { if (u >= 1.1 && u < 1.75) S.spikes(0.3, 9.7); } },
+      { name: 'LEAP', tip: 'step off the red', tell: 'leapTell', hit: 'drop', dodge: 'away', zone: [2.9, 1.4, 2.2, 2.6],
+        boss: (u) => { const k = clamp((u - 1.1) / 0.5, 0, 1), back = clamp((u - 2) / 0.5, 0, 1); return { x: lerp(lerp(9.93, 2.9, ease(k)), 9.93, ease(back)), y: 1.4 - 1.4 * Math.sin(Math.PI * k) - 1.4 * Math.sin(Math.PI * back) }; } },
+      { name: 'GRAB', tip: 'mash ↑ to break free', tell: 'walk', hit: 'grab', dodge: 'mash', zone: null, boss: () => ({ x: 4.6 }) },
+      { name: 'ARCHERS', tip: 'step off their line', tell: 'idle', hit: 'idle', dodge: 'away', zone: null, shown: (b) => b.archers.some((a) => a.open),
+        fx: (S, u) => {   // phase 2: one draws (its line to you), looses, the arrow flies along it
+          paintArcher(0.3, 1.6, 1, u < 1.1 ? u / 1.1 : 0, S.D);
+          const ax = 1.2, ay = 1.05, k = clamp((u - 1.1) / 0.35, 0, 1);
+          if (u < 1.1) for (let i = 1; i < 12; i += 2) S.D.R(S.D.sn(lerp(ax, 4, i / 12) * 30) - 2, S.D.sn(lerp(ay, 3.55, i / 12) * 30) - 2, 4, 4, S.D.C.danger);
+          else if (u < 1.6) drawWardenHz({ atk: 'arrow', x: lerp(ax, 4.4, k), y: lerp(ay, 3.95, k), rot: Math.atan2(2.5, 2.8) }, null, u, S.D);
+        } },
+      { name: 'THROW', tip: 'jump it, stay down', tell: 'throwTell', hit: 'throwing', dodge: 'jump', zone: [0.3, 3.2, 9.6, 0.7],
+        hz: (u) => (u >= 1.1 && u < 1.9 ? [{ atk: 'throw', x: lerp(9.5, 0.6, (u - 1.1) / 0.8), y: 3.55, rot: u * 14 }] : []) },
+    ],
   },
+  // the arena tour (first visit): [x, y, w, h, title, line]. Only what you can see from the start: never a hidden trap
+  tour: [
+    [8, 12, 3, 0.35, 'LOW SCAFFOLDS', 'It fits under them: up here, its charge runs below you.'],
+    [30.6, 11.5, 0.4, 3.5, 'THE WALLS', 'Jump its charge right by one: it cannot stop.'],
+    [1, 14.3, 30, 0.7, 'THE FLOOR', 'Its stomp grows spikes here. Jump them.'],
+  ],
   build(L) {
     L.spawn(3.2, 15);
     L.block(0, 15, 32, 3); L.block(0, 0, 32, 2);
@@ -179,13 +256,81 @@ B.warden = {
     scaf(24, 9, 3, { solid: false });
     const arena = [camp(L, bridge, 1.2), regrow(L, perch),
       loot(L, 0, [[2.6, 11.4], [29.4, 11.4], [9.5, 11.4], [22.5, 11.4], [14.2, 8.4], [17.8, 8.4], [6.5, 8.4], [25.5, 8.4], [12, 14.4], [20, 14.4], [16, 14.4]],
-        [[0.8, 'heart'], [0.5, 'heart', 'bite'], [2, 'boots'], [0.6, 'boots', 'slow'], [1.6, 'sword'], [1.4, 'feather'], [0.5, 'feather', 'invert']])];
+        [[0.5, 'heart'], [0.6, 'heart', 'bite'], [2, 'boots'], [0.6, 'boots', 'slow'], [1, 'shield'], [1.4, 'feather'], [0.5, 'feather', 'invert']])];
     const floor = [];
     for (let x = 1; x < 31; x++) floor.push(L.spike(x, 15, 1, 'up', { hidden: true }));
     const b = L.boss({ id: 'warden', name: 'THE WARDEN', x: 22.5, y: 12.4, w: 2.2, h: 2.6, hp: 6, perPhase: 2,
       state: 'wait', st: 0, stun: 0, hasHalberd: true, debrisIn: 2.5, pose: null });
     const K = kit(L, b, 0), FY = 15 - b.h;
-    const wc = () => b.x + b.w / 2;
+    const wc = () => b.x + b.w / 2, CHARGE = () => K.by(14, 16, 18);   // its charge speed
+    // how far you are: 0 within 4 tiles, 1 from 14 on. Far off, it winds up and idles less, and charges faster: the
+    // distance is warning enough
+    const far = () => clamp((Math.abs(K.px() - wc()) - 4) / 10, 0, 1), quick = () => 1 - 0.5 * far();
+    // SKELETON ARCHERS: nests in the side walls, sealed (plain wall) until the battle cry breaks the four lower ones
+    // open (phase 2); phase 3 breaks open a second storey above each, another skeleton in it (8 in all). They're inside
+    // the wall, so you can't get up there. One draws at a time (two in phase 3): a.draw, the shot it will loose in
+    // a.shot along its dotted line; then the next after a short gap. Their own random stream, so the Warden's moves
+    // don't shift. Arrows stick in whatever solid they hit; a dazed, struck or roaring Warden holds their fire
+    const AR = rng(4242 + 7919 * L.deaths + 104729 * L.checkpoint), DRAW = 0.65, SPEED = 18;
+    b.archers = [[1, 5.2, 1], [1, 8.6, 1], [-1, 5.2, 1], [-1, 8.6, 1], [1, 3.75, 2], [1, 7.15, 2], [-1, 3.75, 2], [-1, 7.15, 2]]
+      .map(([dir, y, tier]) => ({ dir, y, tier, x: dir > 0 ? 0.35 : 30.85, up: 0, draw: 0, shot: null, open: false }));
+    b.archersOn = false;
+    const lanes = [{ wait: 1.2, a: null }, { wait: 0.6, a: null }];   // who is drawing; the second only in phase 3
+    let last = null;
+    function archersTick(dt) {
+      for (const a of b.archers) a.up = clamp(a.up + (b.archersOn && a.open ? dt : -dt) / 0.5, 0, 1);
+      const hold = !b.archersOn || ['dazed', 'struck', 'hurt', 'roar', 'dying', 'wait'].includes(b.state);
+      lanes.forEach((l, i) => {
+        if (hold) {   // hold fire
+          if (l.a) { l.a.draw = 0; l.a.shot = null; l.a = null; }
+          l.wait = Math.max(l.wait, 0.5 + i * 0.3);
+          return;
+        }
+        if (i >= (b.phase >= 3 ? 2 : 1)) return;
+        if (l.a) {
+          if ((l.a.draw += dt) < DRAW) return;
+          K.hz({ atk: 'arrow', ...l.a.shot, r: 0.2, step: flyArrow });
+          L.sound('pop');
+          l.a.draw = 0; l.a.shot = null; l.a = null; l.wait = (b.phase >= 3 ? 0.3 : 0.2) + AR() * 0.3;
+          return;
+        }
+        if ((l.wait -= dt) > 0) return;
+        const free = b.archers.filter((a) => a.open && a.up >= 1 && !a.shot && a !== last);   // never the same one twice running
+        if (!free.length) return;
+        const a = (l.a = last = free[Math.floor(AR() * free.length)]);
+        const x = a.dir > 0 ? 1.15 : 30.85, y = a.y - 0.55, dx = K.px() - x, dy = K.py() - y, d = Math.hypot(dx, dy) || 1;
+        a.shot = { x, y, vx: (dx / d) * SPEED, vy: (dy / d) * SPEED, rot: Math.atan2(dy, dx), to: { x: K.px(), y: K.py() }, at: L.t + DRAW };   // aimed where you are now
+        L.sound('click');
+      });
+    }
+    function flyArrow(h, dt) {
+      if (h.stuck !== undefined) { if ((h.stuck -= dt) <= 0) h.gone = true; return; }
+      h.x += h.vx * dt; h.y += h.vy * dt;
+      if (L.blocks.some((s) => s.solid && !s.gone && h.x > s.x && h.x < s.x + s.w && h.y > s.y && h.y < s.y + s.h)) { h.live = false; h.stuck = 0.7; }
+    }
+    // the wall breaks open: tier 1 (phase 2's four) or tier 2 (phase 3's second storey)
+    function openNests(tier) {
+      for (const a of b.archers) if (a.tier === tier && !a.open) { a.open = true; L.fx(a.x + 0.4, a.y - 0.6, '#8a8494', 16, 6); L.fx(a.x + 0.4, a.y - 0.5, '#e8dcc0', 8, 3); }
+    }
+    // the BATTLE CRY (phase 2 starts): the camera closes in on it roaring, then pulls back as the archers rise
+    function battlecry() {
+      K.once = {};   // the intro's cues are spent
+      return {
+        dur: 3.4,
+        update(t) {
+          L.cam = { x: wc(), y: b.y + 1.2, k: ease(t / 0.4) * (1 - ease((t - 1.7) / 0.5)) };
+          K.cue(t, 0.45, () => { L.sound('trap'); L.shake(0.7, 0.9); L.fx(wc(), b.y + 0.6, '#ffe27a', 16, 6); });
+          K.cue(t, 2.1, () => { L.sound('thud'); openNests(1); });
+          for (const a of b.archers) if (a.tier === 1) a.up = clamp((t - 2.1) / 0.5, 0, 1);
+        },
+        overlay(t, ui) {
+          ui.bars();
+          if (t > 0.45 && t < 1.8) ui.shout('TO ARMS!');
+          ui.caption(t, 2.1, 3.4, 'Archers in the walls. Their aim shows as a line.');
+        },
+        end() { L.cam = null; b.archersOn = true; for (const a of b.archers) if (a.tier === 1) { a.up = 1; a.open = true; } },
+      };
+    }
 
     function stomp(cx, radius) {
       L.sound('thud'); L.shake(0.25, 0.35);
@@ -200,7 +345,7 @@ B.warden = {
     function daze(sec) { K.set('dazed'); b.stun = sec; L.sound('thud'); K.clear('throw'); }
     function idle(lo, hi) {
       if (b.y < FY - 0.05) { K.set('drop', { vy: 0 }); return; }   // up on a scaffold: down first
-      K.set('idle'); b.idleFor = K.range(lo, hi) * PACE;
+      K.set('idle'); b.idleFor = K.range(lo, hi) * PACE * (1 - 0.4 * far());
     }
     // the scaffold you stand on (it vaults up there, it lobs its halberd onto it)
     const perchOf = () => { const p = L.player; return p.grounded && p.ground && p.ground.y < 14 && p.ground.solid ? p.ground : null; };
@@ -252,7 +397,7 @@ B.warden = {
         [rubble ? 0 : d > 3 ? (high ? 1.2 : 2.6) : 0.5, 'charge'],
         [p >= 2 && !rubble ? (high ? 3 : 1.8) : 0, 'leap'],
         [p >= 3 && b.hasHalberd ? 1.8 : 0, 'throw'],
-        [0.9, 'walk'], [0.3, 'hop'], [0.4, 'feint'],
+        [0.6, 'walk'], [0.2, 'hop'], [0.4, 'feint'],
         [rubble ? 0 : p >= 2 ? 0.8 : 0.4, 'psych'],     // a charge that stops dead halfway
         [p >= 2 && d > 4 ? 0.9 : 0, 'playdead'],        // it falls over, stars and all, but its visor stays lit
         [perchOf() && !rubble ? 3.2 : 0, 'vault'],       // up onto your scaffold, then a sweep along it
@@ -263,20 +408,21 @@ B.warden = {
       else if (pick === 'feint') { K.set('feint'); b.tellFor = K.range(0.22, 0.42); b.feintAs = K.pick(['stompTell', 'chargeTell']); warn(b.feintAs.slice(0, -4), b.tellFor); }
       else if (pick === 'playdead') { K.set('playdead', { fakeFor: K.range(1.6, 2.4) }); L.sound('thud'); L.shake(0.3, 0.4); }
       else if (pick === 'vault') {
-        const s = perchOf(), tell = K.by(0.5, 0.42, 0.36);
+        const s = perchOf(), tell = K.by(0.45, 0.38, 0.32) * quick();
         b.vto = { x: clamp(K.px() - b.w / 2, s.x - 0.6, s.x + s.w - b.w + 0.6), y: s.y - b.h };
         K.set('vaultTell', { tellFor: tell });
         K.mark({ x: b.vto.x, y: b.vto.y, w: b.w, h: b.h, dur: tell + 0.7, bang: true });
       } else if (pick === 'lob') {
-        const s = perchOf(), tell = 0.5;
+        const s = perchOf(), tell = 0.45 * quick();
         b.lobTo = { x: K.px(), y: (s ? s.y : 15) - 0.6 };
         K.set('lobTell', { tellFor: tell });
         K.mark({ x: b.lobTo.x - 0.8, y: b.lobTo.y - 0.8, w: 1.6, h: 1.4, dur: tell + 0.9, bang: true });
       }
       else {
         const kind = pick === 'psych' ? 'charge' : pick;
-        K.set(kind + 'Tell', { psych: pick === 'psych' ? K.range(0.2, 0.4) : 0, tellFor: { stomp: K.by(0.55, 0.46, 0.38), sweep: K.by(0.45, 0.38, 0.32), charge: K.by(0.6, 0.5, 0.42),
-          leap: K.by(0.45, 0.38, 0.32), throw: 0.5, grab: K.by(0.34, 0.3, 0.26), thrust: K.by(0.5, 0.42, 0.36) }[kind] });
+        const q = ['charge', 'stomp', 'leap', 'throw'].includes(kind) ? quick() : 1;   // the ones that reach you from afar
+        K.set(kind + 'Tell', { psych: pick === 'psych' ? K.range(0.2, 0.4) : 0, v: CHARGE() * (1 + 0.25 * far()), tellFor: q * { stomp: K.by(0.45, 0.38, 0.32), sweep: K.by(0.37, 0.32, 0.27), charge: K.by(0.5, 0.42, 0.36),
+          leap: K.by(0.37, 0.32, 0.27), throw: 0.42, grab: K.by(0.28, 0.25, 0.22), thrust: K.by(0.41, 0.35, 0.3) }[kind] });
         if (kind !== 'leap') warn(kind, b.tellFor);
       }
     }
@@ -286,6 +432,7 @@ B.warden = {
       b.st += dt;
       K.tick(dt);
       for (const f of arena) f(dt);
+      archersTick(dt);
       if (b.stun > 0) { b.stun -= dt; if (b.stun <= 0 && b.state === 'dazed') idle(0.1, 0.2); }
       // phase 3: masonry falls, but only between its big attacks (never on top of a charge or a leap)
       if (b.phase >= 3 && ['idle', 'walk', 'hop', 'recover', 'dazed'].includes(b.state)) { b.debrisIn -= dt; if (b.debrisIn <= 0) { debris(); b.debrisIn = K.range(2.0, 3.2); } }
@@ -340,7 +487,7 @@ B.warden = {
           }
           return;
         case 'skid':   // the psych: it digs its heels in and stops
-          b.x = clamp(b.x + b.face * K.by(13, 15, 17) * Math.max(0, 1 - b.st / 0.35) * dt, 1, 31 - b.w);
+          b.x = clamp(b.x + b.face * CHARGE() * Math.max(0, 1 - b.st / 0.35) * dt, 1, 31 - b.w);
           if (b.st >= 0.5) { L.say('psych!'); K.set('recover', { recoverFor: 0.3 }); }
           return;
         case 'recover': if (b.st >= b.recoverFor) idle(0.05, 0.3); return;
@@ -370,19 +517,25 @@ B.warden = {
           return;
         case 'chargeTell':
           if (b.st < 0.1) b.face = Math.sign(K.px() - wc()) || b.face;
-          if (b.st >= b.tellFor) { K.set('charge'); b.atk = 'charge'; }
+          if (b.st >= b.tellFor) { K.set('charge', { v0: b.v, brake: 0 }); b.atk = 'charge'; }
           return;
-        case 'charge':
+        case 'charge': {
           b.atk = 'charge';
           if (b.psych && b.st >= b.psych) { K.set('skid'); b.psych = 0; return; }
-          b.x += b.face * K.by(13, 15, 17) * dt;
-          if (K.chance(dt * 30)) L.fx(wc() - b.face, 14.8, '#8a8494', 2, 3);
+          // once it's past you (you got over it, or it hit you) it brakes, a beat later, and stops within STOP tiles:
+          // only if you made it pass you right by the wall is it too late, and it rams the wall
+          if (!b.brake && ((K.px() - wc()) * b.face < -0.2 || L.player.hurtT > 0)) b.brake = 0.04;
+          if (b.brake && (b.brake -= dt) <= 0) b.v = Math.max(0, b.v - (b.v0 ** 2 / (2 * K.by(3.5, 3.3, 3.1))) * dt);
+          b.x += b.face * b.v * dt;
+          if (K.chance(dt * (b.brake ? 60 : 30))) L.fx(wc() - b.face, 14.8, '#8a8494', 2, 3);
+          if (b.v <= 0) { b.face = Math.sign(K.px() - wc()) || b.face; K.set('recover', { recoverFor: K.by(0.35, 0.28, 0.22) }); return; }
           if (b.x <= 1 || b.x >= 31 - b.w) {
             b.x = clamp(b.x, 1, 31 - b.w); L.shake(0.45, 0.7);
             L.fx(b.face > 0 ? 31 : 1, 12, '#8a8494', 24, 8);
-            daze(K.by(2.5, 2.2, 1.9));   // long enough to run back across the hall and strike
+            daze(K.by(2.1, 1.8, 1.5));   // you're right there: long enough to turn round and strike
           }
           return;
+        }
         case 'leapTell':
           if (b.st >= b.tellFor) {
             K.set('leap', { leapX0: b.x, leapTo: clamp(K.px() - b.w / 2, 1, 31 - b.w) }); b.atk = 'leap'; L.sound('jump');
@@ -407,16 +560,16 @@ B.warden = {
         case 'throwTell':
           if (b.st >= b.tellFor) {
             b.hasHalberd = false; K.set('throwing'); L.sound('jump');
-            K.hz({ atk: 'throw', x: wc() + b.face * 1.4, y: 14.35, r: 0.55, vx: b.face * 13, out: true, rot: 0,
+            K.hz({ atk: 'throw', x: wc() + b.face * 1.4, y: 14.35, r: 0.55, vx: b.face * 15, out: true, rot: 0,
               step(h, dt) {
                 h.x += h.vx * dt; h.rot += dt * 20;
                 if (h.out && (h.x < 1.7 || h.x > 30.3)) {
                   h.out = false; h.y = 12.9; L.sound('click');
-                  const tx = wc(); K.mark({ x: Math.min(h.x, tx), y: 12.35, w: Math.abs(tx - h.x), h: 1.1, dur: Math.abs(tx - h.x) / 13 });
+                  const tx = wc(); K.mark({ x: Math.min(h.x, tx), y: 12.35, w: Math.abs(tx - h.x), h: 1.1, dur: Math.abs(tx - h.x) / 15 });
                 }
                 if (!h.out) {
                   const tx = wc();
-                  h.vx = Math.sign(tx - h.x) * 13;
+                  h.vx = Math.sign(tx - h.x) * 15;
                   if (Math.abs(tx - h.x) < 0.5) { h.gone = true; b.hasHalberd = true; if (b.state === 'throwing') K.set('recover', { recoverFor: 0.25 }); }
                 }
               } });
@@ -441,14 +594,8 @@ B.warden = {
       });
       return true;
     };
-    // a parried halberd, gauntlet, charge or slam staggers it (a parried throw just flies home)
-    b.onParry = (b, src) => {
-      if (src.atk === 'throw' || src.atk === 'lob') { b.hasHalberd = true; if (b.state === 'throwing') K.set('recover', { recoverFor: 0.3 }); return; }
-      if (src === b || ['sweep', 'thrust', 'charge', 'leap', 'vault'].includes(src.atk)) {
-        if (b.sweep) b.sweep.gone = true;
-        daze(K.by(1.7, 1.5, 1.3)); L.say('staggered!');
-      }
-    };
+    // a halberd the shield knocked away flies home
+    b.onBlock = (b, src) => { if (src.atk === 'throw' || src.atk === 'lob') { b.hasHalberd = true; if (b.state === 'throwing') K.set('recover', { recoverFor: 0.3 }); } };
     b.onHit = () => {
       const p = L.player, dir = Math.sign(wc() - K.px()) || 1;
       K.set('hurt', { hurtDir: dir }); p.vx = -dir * 7; p.vy = -11 * L.g; p.grounded = false;
@@ -457,7 +604,8 @@ B.warden = {
       K.set('roar'); b.inv = 1.3; L.sound('trap'); L.shake(0.6, 0.6);
       const p = L.player, d = K.px() - wc();
       if (Math.abs(d) < 6) { p.vx = Math.sign(d) * 11; p.vy = -8 * L.g; p.grounded = false; }
-      if (b.phase === 3) { b.debrisIn = 1.4; L.say('the ceiling is coming down'); }
+      if (b.phase === 2) L.playCine(battlecry());
+      if (b.phase === 3) { b.debrisIn = 1.4; L.say('more archers. and the ceiling.'); L.sound('thud'); openNests(2); }   // twice the archers
     };
     b.onDefeat = () => L.playCine(outro(), () => { L.killBoss(b); L.win(); });
 
@@ -525,6 +673,7 @@ B.warden = {
     }
     opening(L, b, intro(), (watched) => {
       b.pose = null;
+      if (b.phase >= 2) { b.archersOn = true; for (const a of b.archers) if (a.tier < b.phase) { a.up = 1; a.open = true; } }   // a preview's &phase=
       if (watched) idle(0.3, 0.5); else { K.set('roar'); L.sound('trap'); }
     });
   },
@@ -536,6 +685,7 @@ B.warden = {
     const off = {};
     for (const k in pose.off || {}) off[k] = [pose.off[k][0], pose.off[k][1] - (pose.rattle && !D.calm ? Math.floor(t * 20 + k.length) % 2 : 0)];
     const o = '#0c080c', steel = '#8a8494', hi = '#c8c4d0', dk = '#5a5462', belt = '#3a3040', wood = '#6b4a2b';
+    for (const a of b.archers || []) paintNest(a, t, D);
     for (const h of L.hz) if (h.boss === b) drawWardenHz(h, b, t, D);
     if (b.state === 'leap') D.R((b.leapTo) * 30, 15 * 30 - 6, b.w * 30, 6, 'rgba(10,8,12,0.55)');   // where it will land
     const bob = st === 'idle' || st === 'wait' ? Math.floor(t * 2) % 2 : 0;
@@ -595,8 +745,43 @@ B.warden = {
   },
 };
 // the Warden's attacks: the swept halberd, the thrown one, masonry and its dust
+// an archer's nest, once broken open: a niche in the side wall with a ledge (drawing only: nothing to stand on), the skeleton
+// in it once summoned, and while it draws, a dotted line along its shot
+function paintNest(a, t, D) {
+  if (!a.open) return;   // sealed: just the wall
+  const wx = a.dir > 0 ? 0 : 31, top = (a.y - 1.35) * 30, face = a.dir > 0 ? 30 : 930;
+  D.R(wx * 30 + 2, top + 4, 26, 1.35 * 30 - 4, '#0c080c'); D.R(wx * 30 + 6, top, 18, 4, '#0c080c'); D.R(wx * 30 + 4, top + 6, 22, 1.35 * 30 - 6, '#16121c');
+  D.R(a.dir > 0 ? wx * 30 + 2 : face - 10, a.y * 30, 36, 6, '#0c080c'); D.R(a.dir > 0 ? wx * 30 + 2 : face - 10, a.y * 30, 36, 2, '#6d6578'); D.R(a.dir > 0 ? face : face - 8, a.y * 30 + 6, 8, 4, '#2a2430');
+  if (a.up <= 0) return;
+  D.alpha = a.up;
+  paintArcher(a.x, a.y, a.dir, a.shot ? Math.min(1, a.draw / 0.8) : 0, D);
+  D.alpha = 1;
+  if (a.shot) for (let i = 1, n = Math.ceil(Math.hypot(a.shot.to.x - a.shot.x, a.shot.to.y - a.shot.y) * 2); i <= n; i += 2) {
+    const k = i / n;
+    D.R(D.sn(lerp(a.shot.x, a.shot.to.x, k) * 30) - 2, D.sn(lerp(a.shot.y, a.shot.to.y, k) * 30) - 2, 4, 4, D.C.danger);
+  }
+}
+// a skeleton archer, 0.8 x 1 tile, feet at (x .. x + 0.8, y); pull 0..1 = how far the string is drawn
+function paintArcher(x, y, dir, pull, D) {
+  const r = D.r, o = '#0c080c', bone = '#e8dcc0', dkb = '#a89c88', wood = '#6b4a2b', str = '#c8c4d0';
+  D.at(dir > 0 ? x : x + 0.8, y - 1, () => {
+    r(2, 0, 7, 6, o); r(3, 1, 5, 4, bone); r(6, 2, 1, 2, o); r(5, 4, 1, 1, o);   // skull
+    r(3, 6, 5, 6, o); r(4, 7, 3, 1, bone); r(4, 9, 3, 1, bone); r(5, 6, 1, 6, dkb);   // ribs, spine
+    r(3, 12, 2, 3, o); r(6, 12, 2, 3, o); r(4, 12, 1, 3, bone); r(6, 12, 1, 3, bone);   // legs
+    r(9, 1, 3, 11, o); r(10, 2, 1, 1, wood); r(11, 3, 1, 7, wood); r(10, 10, 1, 1, wood);   // the bow
+    const sx = 10 - Math.round(pull * 4);
+    r(sx, 3, 1, 3, str); r(sx, 7, 1, 3, str); r(sx, 6, 1, 1, str); r(7, 6, 3, 1, bone);   // the string, the arm
+    if (pull > 0) { r(sx, 6, 14 - sx, 1, wood); r(13, 5, 2, 3, str); }   // an arrow, nocked
+  }, dir < 0);
+}
+
 function drawWardenHz(h, b, t, D) {
   const r = D.r, o = '#0c080c';
+  if (h.atk === 'arrow') {   // a shaft along its flight, steel at the front, fletching behind: about its hitbox
+    const cx = D.sn(h.x * 30), cy = D.sn(h.y * 30), ca = Math.cos(h.rot), sa = Math.sin(h.rot);
+    for (let i = -3; i <= 3; i++) D.R(cx + Math.round(ca * i) * 2 - 1, cy + Math.round(sa * i) * 2 - 1, 3, 3, i >= 2 ? '#c8c4d0' : i <= -2 ? '#e8dcc0' : '#6b4a2b');
+    return;
+  }
   if (h.atk === 'thrust') {   // the halberd stabbing straight up, exactly the hitbox
     D.at(h.x, h.y, () => { const hh = Math.round(h.h * 15); r(8, 8, 2, hh - 8, o); r(8, 8, 1, hh - 8, '#6b4a2b'); r(4, 0, 10, 10, o); r(5, 1, 8, 8, '#c8c4d0'); r(8, -3, 2, 4, '#c8c4d0'); }, false);
   } else if (h.atk === 'sweep') {   // the halberd swung flat at knee height, exactly the hitbox
@@ -633,11 +818,32 @@ lines('undertaker', 'Undertaker', {
 });
 B.undertaker = {
   guide: {
-    stun: ['Jump ON a glowing Soul Orb to bounce it.', 'Or parry its phase-3 scythe with a sword.'],
-    strike: ['Touch the stunned lich to start BANISH.', 'Press the shown arrows (← ↑ →) in order.'],
-    dodge: ['Ghost body is safe. Dodge skulls & cracks.', 'Grab sparkling candles; dull items trap.'],
-    icons: ['heart', 'candle', 'sword', 'feather'],
+    icons: ['heart', 'candle', 'shield', 'feather'],
+    look: { w: 1.4, h: 2.6, y: 0.7, fade: 1, coffins: [] },
+    stunned: 'stunned',
+    stunAnim(S) {   // the orb rolls at you, you land on it, it shoots back into the lich
+      const u = S.t % 3.8, back = clamp((u - 1.45) / 0.5, 0, 1), hit = u >= 1.95, k = clamp((u - 1.45) / 0.8, 0, 1);
+      const ox = u < 1.45 ? lerp(S.W - 2.6, 4.5, clamp((u - 0.3) / 1.15, 0, 1)) : lerp(4.5, S.W - 2, ease(back));
+      const oy = u < 1.45 ? S.FL - 0.3 : lerp(S.FL - 0.3, 2, ease(back));
+      S.boss({ state: hit ? 'stunned' : u < 0.3 ? 'orbTell' : 'idle', y: hit ? S.FL - 2.6 : 0.7, hz: hit ? [] : [{ atk: 'orb', x: ox, y: oy, r: 0.3, kick: u >= 1.45 }] });
+      S.knight(4, { feet: S.FL - (u < 1.45 ? S.arc(u, 0.95, 1.6, 1.4) : 0.7 * (1 - k) + 1.2 * Math.sin(Math.PI * k)) });
+      return hit ? 'Bounced back: it is stunned!' : 'Land ON its glowing orb.';
+    },
+    attacks: [
+      { name: 'SKULLS', tip: 'jump them', tell: 'skullTell', hit: 'idle', dodge: 'jump', zone: [0.3, 3.2, 10, 0.8],
+        hz: (u) => (u >= 1.1 && u < 1.9 ? [{ atk: 'skull', x: lerp(10, 0.6, (u - 1.1) / 0.8), y: 3.7 - Math.abs(Math.sin((u - 1.1) * 9)) * 0.5 }] : []) },
+      { name: 'BONES', tip: 'move off the crack', tell: 'bonesTell', hit: 'idle', dodge: 'away', zone: [3.4, 3.2, 1.2, 0.8],
+        hz: (u) => (u < 1.1 ? [{ atk: 'bones', live: false, x: 3.55, gy: 4, warn: 1.1 - u, w0: 1.1 }] : u < 1.75 ? [{ atk: 'bones', live: true, x: 3.55, y: 3.2, up: u - 1.1 }] : []) },
+      { name: 'GRAVE HANDS', tip: 'grabbed? mash ↑', tell: 'handsTell', hit: 'idle', dodge: 'mash', zone: [3.6, 3.1, 0.9, 0.9],
+        hz: (u) => (u < 1.1 ? [{ atk: 'hands', live: false, x: 3.7, gy: 4 }] : u < 2 ? [{ atk: 'hands', live: true, x: 3.7, y: 3.1 }] : []) },
+      { name: 'SCYTHE', tip: 'eyes beside you? move', tell: 'scytheTell', hit: 'scythe', dodge: 'away', zone: [3, 1.8, 2.2, 2.2],
+        boss: () => ({ x: 5.4, y: 1.2 }), hz: (u) => (u >= 1.1 && u < 1.75 ? [{ atk: 'scythe', x: 3.2, y: 1.6, w: 1.2, h: 1.2 }] : []) },
+    ],
   },
+  tour: [
+    [7.5, 12, 3, 0.35, 'LOW SLABS', 'Bones and hands come up out of whatever you stand on.'],
+    [1, 14.3, 30, 0.7, 'THE FLOOR', 'It cracks and glows before bones burst out. Move.'],
+  ],
   build(L) {
     L.spawn(2.6, 15);
     L.block(0, 15, 32, 3); L.block(0, 0, 32, 2); L.block(0, 2, 1, 13); L.block(31, 2, 1, 13);
@@ -650,7 +856,7 @@ B.undertaker = {
     slab(27, 9.5, 3, { solid: false });
     const arena = [camp(L, mid, 1.2), regrow(L, ledge),
       loot(L, 1, [[9, 11.4], [23, 11.4], [14.5, 8.9], [17.5, 8.9], [3.5, 8.9], [28.5, 8.9], [11.5, 14.4], [20.5, 14.4], [2.5, 14.4], [29.5, 14.4]],
-        [[0.8, 'heart'], [0.5, 'heart', 'bite'], [2, 'candle'], [0.8, 'candle', 'dark'], [1.4, 'sword'], [1.2, 'boots'], [1, 'feather'], [0.4, 'boots', 'invert']])];
+        [[0.8, 'heart'], [0.5, 'heart', 'bite'], [2, 'candle'], [0.8, 'candle', 'dark'], [1.4, 'shield'], [1.2, 'boots'], [1, 'feather'], [0.4, 'boots', 'invert']])];
     const b = L.boss({ id: 'undertaker', name: 'THE UNDERTAKER', x: 15.3, y: 10.4, w: 1.4, h: 2.6, hp: 6, perPhase: 2,
       state: 'wait', st: 0, stun: 0, fade: 0, coffins, tx: 15, ty: 10.4, orbIn: 3, lightR: 5, dim: 0, flick: 2 });
     const K = kit(L, b, 1);
@@ -840,7 +1046,6 @@ B.undertaker = {
       strike(L, b, K, 'BANISH!', () => { L.say('it slipped away'); skulls(); blink(K.px() + 8 * (K.px() < 16 ? 1 : -1), 10.4); });
       return true;
     };
-    b.onParry = (b, src) => { if (src.atk === 'scythe') { if (b.swing) b.swing.gone = true; stun(K.by(1.8, 1.6, 1.4)); L.say('staggered!'); } };
     b.onHit = () => {
       K.set('hurt'); K.clear(); const p = L.player, dir = Math.sign(lc() - K.px()) || 1;
       p.vx = -dir * 7; p.vy = -11 * L.g; p.grounded = false;
@@ -1010,14 +1215,48 @@ lines('gnasher', 'Gnasher', {
   'gnasher:fake': ['playing dead', ['its eye was open.', 'it was faking. eels do that.', 'dead eels do not blink.']],
 });
 const ANCHORS = [{ x: 7, y: 8.4, w: 3, h: 0.8 }, { x: 22, y: 8.4, w: 3, h: 0.8 }];
+// the guide's lunge: where its head is at time u, and its body of saws trailing behind
+function gnasherAt(u) {
+  const k = ease(clamp((u - 1.1) / 0.3, 0, 1)), back = ease(clamp((u - 2) / 0.6, 0, 1));
+  return { x: lerp(lerp(9.6, 3.2, k), 9.6, back), y: lerp(lerp(0.5, 2.8, k), 0.5, back), jaw: u < 1.4 ? 1 : 0.3, aim: { x: 4, y: 3.5 } };
+}
+const gnasherBody = (h) => [1, 2, 3].map((i) => ({ atk: null, x: h.x + 0.8 + i * 0.7, y: h.y + 0.6, r: 0.45, rot: i, live: true }));
 B.gnasher = {
   anchors: ANCHORS,
   guide: {
-    stun: ['Hide behind a spiked anchor on its LUNGE.', 'Or mash ↑ if swallowed to make it choke.'],
-    strike: ['Touch its stunned head to RIP IT OUT.', 'Press the shown arrows (← ↑ →) in order.'],
-    dodge: ['Jump rolling saws & fight the pull wind.', 'Sparkling pickups help; dull ones trap.'],
-    icons: ['heart', 'sword', 'boots', 'feather'],
+    icons: ['heart', 'shield', 'boots', 'feather'],
+    look: { w: 1.6, h: 1.2, jaw: 0 },
+    stunned: 'stunned',
+    stunAnim(S) {   // you stand behind a spiked anchor; it lunges along its aim and impales itself
+      const u = S.t % 3.6, D = S.D, ax = 6.3 * 30, ay = 2.1 * 30, aw = 1.9 * 30;
+      D.R(ax + aw / 2 - 1, 0, 2, ay, '#3a4a58');
+      D.R(ax, ay, aw, 12, '#0c080c'); D.R(ax + 2, ay + 2, aw - 4, 8, '#5a6a78');
+      for (let x = ax + 2; x + 10 <= ax + aw; x += 12) for (let j = 0; j < 4; j++) D.R(x + 4 - j, ay - 8 + j * 2, j * 2 + 2, 2, '#c8c4d0');
+      const k = ease(clamp((u - 1) / 0.3, 0, 1)), x = lerp(S.W - 3.4, 7.6, k);
+      const y = u < 1.7 ? lerp(0.3, 1.2, k) : lerp(1.2, S.FL - 1.2, ease(clamp((u - 1.7) / 0.4, 0, 1)));
+      const body = [1, 2, 3].map((i) => ({ atk: null, x: x + 0.8 + i * 0.7, y: u < 1.7 ? y + 0.6 : S.FL - 0.45, r: 0.45, rot: i, live: u < 1.3 }));
+      S.boss({ x, y, state: u < 1 ? 'lungeTell' : u < 1.3 ? 'lunge' : u < 1.7 ? 'impaled' : 'stunned', jaw: u < 1.3 ? 1 : 0.4, aim: { x: 4.2, y: S.FL - 0.45 }, hz: body });
+      S.knight(4.2);
+      return u < 1.3 ? 'Hide behind a spiked ANCHOR.' : 'It impaled itself: stunned!';
+    },
+    attacks: [
+      { name: 'LUNGE', tip: 'get out of its line', tell: 'lungeTell', hit: 'lunge', dodge: 'away', zone: [3.2, 2.9, 1.6, 1.1],
+        boss: (u) => gnasherAt(u), hz: (u) => gnasherBody(gnasherAt(u)) },
+      { name: 'SAWS', tip: 'jump them', tell: 'sawTell', hit: 'idle', dodge: 'jump', zone: [0.3, 3.1, 10, 0.9],
+        boss: () => ({ x: 9.6, y: 0.5 }),
+        hz: (u) => [...gnasherBody({ x: 9.6, y: 0.5 }), ...(u >= 1.1 && u < 1.9 ? [{ atk: 'saw', x: lerp(10, 0.6, (u - 1.1) / 0.8), y: 3.55, r: 0.45, rot: -u * 10 }] : [])] },
+      { name: 'GEYSER', tip: 'bubbles first: move', tell: 'geyserTell', hit: 'idle', dodge: 'away', zone: [3.3, 0.3, 1.4, 3.7],
+        boss: () => ({ x: 9.6, y: 0.5 }), hz: () => gnasherBody({ x: 9.6, y: 0.5 }),
+        fx: (S, u) => {
+          if (u >= 1.1 && u < 1.75) S.D.R(3.4 * 30, 0.3 * 30, 1.2 * 30, 3.7 * 30, 'rgba(232,248,255,0.75)');
+          else if (u < 1.1) for (let i = 0; i < 3; i++) S.D.R((3.6 + i * 0.35) * 30, (3.8 - ((u * 2 + i * 0.3) % 1) * 0.8) * 30, 4, 4, '#e8f8ff');
+        } },
+    ],
   },
+  tour: [
+    [7, 8.4, 3, 0.8, 'SPIKED ANCHORS', 'Keep one between you and its lunge: it impales itself.'],
+    [1, 3, 30, 5.5, 'UP HIGH', 'It hunts from up here. Its aim shows as a dotted line.'],
+  ],
   build(L) {
     L.spawn(1.2, 15);
     L.block(0, 15, 32, 3); L.block(0, 0, 32, 3);
@@ -1030,7 +1269,7 @@ B.gnasher = {
     ledge(19, 12.5, 2.5, { solid: false });
     const arena = [camp(L, mid, 1.2), regrow(L, plank),
       loot(L, 2, [[4, 11.4], [28, 11.4], [15, 9.9], [17, 9.9], [11.75, 11.9], [20.25, 11.9], [1.5, 14.4], [30.5, 14.4], [8.5, 14.4], [16, 14.4], [23.5, 14.4]],
-        [[0.8, 'heart'], [0.5, 'heart', 'bite'], [2, 'boots'], [0.6, 'boots', 'slow'], [1.6, 'sword'], [1.4, 'feather'], [0.5, 'feather', 'invert']])];
+        [[0.8, 'heart'], [0.5, 'heart', 'bite'], [2, 'boots'], [0.6, 'boots', 'slow'], [1.6, 'shield'], [1.4, 'feather'], [0.5, 'feather', 'invert']])];
     const b = L.boss({ id: 'gnasher', name: 'OLD GNASHER', x: 24, y: 5.4, w: 1.6, h: 1.2, hp: 6, perPhase: 2,
       state: 'wait', st: 0, stun: 0, tx: 20, ty: 6, speed: 4, jaw: 0, zone: 'up', zoneFor: 4 });
     const K = kit(L, b, 2);
@@ -1199,11 +1438,6 @@ B.gnasher = {
       }
       return false;
     };
-    b.onParry = (b, src) => {   // a parried lunge knocks it to the floor, stunned; a parried bite out of its mouth chokes it
-      if ((src === b && b.state === 'lunge') || src.atk === 'lunge' || src.atk === 'swallow') {
-        L.wind = 0; b.y = clamp(b.y, 3, 15 - b.h); stun(K.by(1.8, 1.6, 1.4)); L.say('staggered!');
-      }
-    };
     b.onHit = () => {
       K.set('hurt'); b.y = clamp(b.y - L.g * 2.5, 3, 15 - b.h); L.wind = 0;
       const p = L.player; p.vx = -(Math.sign(b.x + b.w / 2 - K.px()) || 1) * 7; p.vy = -10 * L.g; p.grounded = false;
@@ -1324,19 +1558,23 @@ function drawDepthsHz(h, b, t, D) {
 }
 
 // ======================================================================================== THE MIMIC
-// Molten Core. The treasure chest, on legs. It always leaps a little past where you stand: stand at the edge
-// of a lava pit with the pit behind you and it jumps over you into the lava, then claws back out at the
-// edge, stunned. TONGUE: a lash along the floor (jump it). COINS: molten gold in arcs (step out from
-// under). DASH: it scuttles at you (jump it); caught, it swallows you: mash out and it chokes, stunned.
-// It hides among crates, and hexes your controls (WRONG WAY). Phase 2: it grows wings and flies: bullet-hell coin
-// barrages (rings, spirals, aimed fans, a rain with one gap), swoops, and the only way to hurt it is THE LAZER
-// (a pickup: its aim sweeps until you press DOWN). Phase 3, the final test: all of that in the dark, the floor
-// turning to lava every few seconds (up on the rock or burn), and more hexes.
+// Molten Core, the last level: 12 hits, in 3 phases of 4, and touching it is always a bite (no mashing out).
+// The arena fights you too: three LAVAFALLS pour from the ceiling on their own clocks (drips and a red column
+// first), and FLOOR SPIKES under each rock poke out, pop and sink. Phase 1, on the ground: it POUNCES where you
+// stand, lashes its TONGUE along the floor (jump it), throws MOLTEN COINS in arcs (step out from under), DASHES at
+// you (jump it) and hides among crates. It never flips your controls. It can't be hurt directly: collect 3 of
+// the GOLD coins lying about the arena and a GIANT COIN flies in from behind you and knocks it out; touch it then
+// to STRIKE. Phase 2: it grows wings and flies: bullet-hell coin barrages (double rings, spirals, counter-turning
+// flowers, aimed fans, a rain with one gap), swoops, and the only way to hurt it is THE LAZER (a pickup:
+// its aim sweeps until you press DOWN). Phase 3, the final test: all of that denser, in the dark, with the floor
+// turning to lava every few seconds (up on the rock or burn).
 lines('mimicBoss', 'Mimic', {
-  mimicBoss: ['', ['the Mimic got you.', 'not treasure. teeth.', 'it jumps past you. stand still.']],
+  mimicBoss: ['', ['the Mimic got you.', 'not treasure. teeth.', 'do not touch the chest. it bites.']],
   'mimicBoss:tongue': ['tongue', ['jump the tongue.', 'licked to death. a new low.']],
-  'mimicBoss:coins': ['molten gold', ['molten coins. step out from under.', 'rich, briefly.']],
-  'mimicBoss:swallow': ["Mimic's mouth", ['chewed. mash faster.', 'swallowed whole. it was the door.']],
+  'mimicBoss:coins': ['molten gold', ['molten coins. step out from under.', 'the red ones are hot.', 'rich, briefly.']],
+  'mimicBoss:leap': ["Mimic's pounce", ['it lands on the red. you were on the red.', 'pounced on by furniture.']],
+  'mimicBoss:dash': ['charging chest', ['it charges. jump it.', 'run over by a chest.']],
+  'mimicBoss:lavafall': ['lavafall', ['the ceiling dripped first. it always does.', 'you walked into a waterfall of lava.', 'it pours. wait for it.']],
   'mimicBoss:lava': ['lava geyser', ['the pit glowed first.', 'the lava wanted a turn too.']],
   'mimicBoss:barrage': ['coin barrage', ['bullet hell, but coins.', 'you got rich. briefly.', 'the coins have gaps. find one.']],
   'mimicBoss:rain': ['gold rain', ['find the gap.', 'it is raining gold. the gap was marked.', 'everywhere but one spot was red.']],
@@ -1347,11 +1585,50 @@ const PITS = [[9, 11], [21, 23]];
 B.mimicBoss = {
   pits: PITS,
   guide: {
-    stun: ['Phase 1: bait it into a lava pit to stun.', 'Phase 2+: grab THE LAZER & press ↓.'],
-    strike: ['Phase 1: touch stunned chest to SLAM IT.', 'Press shown arrows; Phase 2+ uses LAZER.'],
-    dodge: ['Mash ↑ if eaten. Dodge coins & hot lava.', 'Sparkling pickups help; dull ones bite!'],
-    icons: ['heart', 'laser', 'sword', 'feather'],
+    icons: ['heart', 'laser', 'shield', 'feather'],
+    look: { w: 1.8, h: 1.4, lid: 0, legs: 1, eyes: true, wings: 0, fly: false, decoys: [] },
+    stunned: 'stunned',
+    stunAnim(S) {
+      const T = S.t % 6.4;
+      if (T < 3.6) {   // phase 1: three gold coins call the giant coin
+        const u = T, kx = lerp(1.2, 8, clamp((u - 0.2) / 1.4, 0, 1)), got = [3, 5, 7].filter((x) => kx >= x).length, hit = u >= 2.5;
+        const hz = [3, 5, 7].filter((x) => kx < x).map((x) => ({ atk: 'gold', x, y: S.FL - 0.45, life: 9 }));
+        if (u >= 1.9 && !hit) hz.push({ atk: 'giant', x: lerp(-0.5, S.W - 2.2, (u - 1.9) / 0.6), y: S.FL - 0.9 });
+        S.boss({ state: hit ? 'stunned' : 'idle', hz });
+        S.knight(kx, { vx: u > 0.2 && u < 1.6 ? 5 : 0 });
+        S.say(`GOLD ${got}/3`, 2.2, 0.55, '#ffd23f');
+        return hit ? 'A GIANT COIN knocks it out!' : 'Phase 1: grab 3 GOLD coins.';
+      }
+      const u = T - 3.6, ang = -0.36 - 1.2 * Math.max(0, 1 - u / 1.4), beam = u > 1.4 && u < 1.8;   // phase 2+: it flies
+      S.boss({ fly: true, wings: 1, legs: 0, x: 9, y: 0.5, state: beam ? 'hurtAir' : 'hover', blink: u > 1.4 && u < 2.2 });
+      for (let d = 0.5; d < 6.4; d += beam ? 0.15 : 0.5) {
+        const x = 4 + Math.cos(ang) * d, y = S.FL - 0.6 + Math.sin(ang) * d;
+        if (y < 0.2) break;   // it stays on its stage
+        S.D.R(S.D.sn(x * 30) - 2, S.D.sn(y * 30) - 2, beam ? 8 : 4, beam ? 8 : 4, '#ff5a8a');
+      }
+      S.knight(4);
+      return 'Flying? THE LAZER, then ↓.';
+    },
+    attacks: [
+      { name: 'POUNCE', tip: 'step off the red', tell: 'leapTell', hit: 'leap', dodge: 'away', zone: [3.1, 2.6, 1.8, 1.4],
+        boss: (u) => { const k = clamp((u - 1.1) / 0.5, 0, 1), back = clamp((u - 2) / 0.5, 0, 1); return { x: lerp(lerp(10.33, 3.1, k), 10.33, back), y: 2.6 - 1.6 * Math.sin(Math.PI * k) - 1.6 * Math.sin(Math.PI * back) }; } },
+      { name: 'TONGUE', tip: 'jump it', tell: 'tongueTell', hit: 'tongue', dodge: 'jump', zone: [2.2, 3.55, 8.1, 0.45],
+        hz: (u) => (u >= 1.1 && u < 1.75 ? [{ atk: 'tongue', x: 2.2, y: 3.6, w: 8.1, h: 0.3 }] : []) },
+      { name: 'MOLTEN COINS', tip: 'step aside', tell: 'coinTell', hit: 'idle', dodge: 'away', zone: [3.2, 0.3, 1.6, 3.7],
+        hz: (u) => (u >= 1.1 && u < 1.75 ? [0, 1, 2].map((i) => ({ atk: 'coins', live: true, x: 3.5 + i * 0.5, y: 0.5 + (u - 1.1) * 5 + i * 0.4, r: 0.15 })) : []) },
+      { name: 'DASH', tip: 'jump it', tell: 'dashTell', hit: 'dash', dodge: 'jump', zone: [0.3, 2.6, 10, 1.4],
+        boss: (u) => (u < 1.1 ? {} : { x: lerp(10.33, 0.4, clamp((u - 1.1) / 0.4, 0, 1)) }) },
+      { name: 'BARRAGE', tip: 'find the gaps', tell: 'rainTell', hit: 'ring', dodge: 'away', zone: null,
+        boss: () => ({ fly: true, wings: 1, legs: 0, x: 8, y: 0.4 }),
+        hz: (u) => (u >= 1.1 && u < 2.2 ? Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2, d = 0.6 + (u - 1.1) * 4; return { atk: 'barrage', x: 8.9 + Math.cos(a) * d, y: 1.1 + Math.sin(a) * d, r: 0.13 }; }).filter((c) => c.x > 0.3 && c.x < 13 && c.y > 0.2 && c.y < 4) : []) },
+      { name: 'SWOOP', tip: 'step off the red', tell: 'swoopTell', hit: 'swoop', dodge: 'away', zone: [3.1, 2.4, 1.8, 1.6],
+        boss: (u) => { const k = clamp((u - 1.1) / 0.4, 0, 1), back = clamp((u - 1.9) / 0.6, 0, 1); return { fly: true, wings: 1, legs: 0, x: lerp(lerp(9, 3.1, k), 9, back), y: lerp(lerp(0.4, 2.6, k), 0.4, back) }; } },
+    ],
   },
+  tour: [
+    [9, 15, 2, 1.4, 'LAVA PITS', 'A fall costs a life. Rock hangs over both: short hops.'],
+    [1.3, 2, 0.8, 13, 'LAVAFALLS', 'The ceiling drips, then lava pours. Wait for it.'],
+  ],
   build(L) {
     L.spawn(13, 15);
     L.block(0, 15, 9, 3, { edge: true }); L.block(11, 15, 10, 3, { edge: true }); L.block(23, 15, 9, 3, { edge: true });
@@ -1359,31 +1636,115 @@ B.mimicBoss = {
     L.spike(9, 16.4, 2, 'up').pit = true; L.spike(21, 16.4, 2, 'up').pit = true;   // a fall in costs a life and puts you back on safe ground
     L.block(0, 0, 32, 2); L.block(0, 2, 1, 13); L.block(31, 2, 1, 13);
     // cooling rock: a ledge each side, a low shelf in the middle with a perch above it (camp on the perch and its
-    // spikes pop), a crust over the left pit that crumbles (and cools back), and one over the right pit that isn't there
+    // spikes pop), a crust over the left pit that crumbles (and cools back), and a plain one over the right pit
     const rock = (x, y, w, o) => L.block(x, y, w, 0.35, { edge: true, ...o });
     rock(2.5, 12, 3); rock(26.5, 12, 3); rock(13.5, 12, 5);
     const perch = rock(14.5, 9, 3), crust = rock(8.5, 12, 3, { crumble: 0.3 });
-    rock(20.5, 12, 3, { solid: false });
+    rock(20.5, 12, 3);
     const arena = [camp(L, perch, 1.2), regrow(L, crust),
       loot(L, 3, [[4, 11.4], [28, 11.4], [14, 11.4], [18, 11.4], [16, 8.4], [10, 11.4], [22, 11.4], [5, 14.4], [16, 14.4], [27, 14.4], [1.5, 14.4], [30.5, 14.4]],
-        [[0.8, 'heart'], [0.9, 'heart', 'bite'], [2, 'boots'], [0.8, 'boots', 'bite'], [1.6, 'sword'], [0.6, 'sword', 'bite'], [1.2, 'feather'], [0.5, 'feather', 'invert']])];
-    const SPOTS = [[4, 11.4], [28, 11.4], [14, 11.4], [18, 11.4], [16, 8.4], [5, 14.4], [16, 14.4], [27, 14.4], [1.5, 14.4], [30.5, 14.4]];
-    const b = L.boss({ id: 'mimicBoss', name: 'THE MIMIC', x: 26.5, y: 13.6, w: 1.8, h: 1.4, hp: 6, perPhase: 2,
-      state: 'wait', st: 0, stun: 0, lid: 0, legs: 0, wings: 0, fly: false, lzIn: 1, hexIn: 6, hx: 16, hy: 5 });
+        [[4, 'heart'], [0.9, 'heart', 'bite'], [2, 'boots'], [0.8, 'boots', 'bite'], [1.6, 'shield'], [0.6, 'shield', 'bite'], [1.2, 'feather'], [0.5, 'feather', 'slow']],
+        1.6, 2)];   // more often than the other bosses, a third of it hearts; no fake that flips your controls here
+    // where THE LAZER turns up: open floor and plain rock tops, never on spikes, in a lavafall, over a pit, on the
+    // crust or the perch
+    const LZ = [[7.2, 14.4], [12.2, 14.4], [19.7, 14.4], [24.7, 14.4], [4, 11.4], [14.2, 11.4], [17.8, 11.4], [28, 11.4]];
+    const b = L.boss({ id: 'mimicBoss', name: 'THE MIMIC', x: 26.5, y: 13.6, w: 1.8, h: 1.4, hp: 12, perPhase: 4,
+      state: 'wait', st: 0, stun: 0, lid: 0, legs: 0, wings: 0, fly: false, lzIn: 1, hx: 16, hy: 5, gold: 0 });
     const K = kit(L, b, 3), GR = 40, T = 0.85, FY = 15 - b.h;
     const mc = () => b.x + b.w / 2;
     const overPit = (x) => PITS.some(([a, z]) => x > a && x < z);
     const decoys = [];
 
-    function idle(lo, hi) { K.set('idle'); b.idleFor = K.range(lo, hi) * PACE; }
+    // ---- the arena's own hazards, on their own random stream; they run whatever the Mimic does (K.clear skips h.arena)
+    const AR = rng(5150 + 7919 * L.deaths + 104729 * L.checkpoint);
+    // LAVAFALLS: a crack in the ceiling drips and its column turns red for 1 s, then pours lava down to the floor for
+    // 1.4 s: one in each corner (where gold turns up) and one over the right pit (cross between pours). They keep off
+    // the open floor between the rocks and the pits: that's where the dash and the tongue can be jumped. h.k ('off' |
+    // 'warn' | 'pour') and h.left (seconds left of it) are what the bot plans with
+    for (const [i, x] of [1.3, 21.6, 29.9].entries()) {
+      K.hz({ atk: 'lavafall', arena: true, x, y: 2, w: 0.8, h: 13, live: false, k: 'off', left: 1.5 + i * 1.3 + AR() * 1.5,
+        step(h, dt) {
+          if (h.k === 'pour' && AR() < dt * 12) L.fx(h.x + 0.4, 14.9, AR() < 0.5 ? '#ffd23f' : '#ff7a1a', 2, 4);
+          if ((h.left -= dt) > 0) return;
+          if (h.k === 'off') { h.k = 'warn'; h.left = 1; K.mark({ x: h.x, y: 2, w: h.w, h: 13, dur: 1 }); }
+          else if (h.k === 'warn') { h.k = 'pour'; h.left = 1.4; h.live = true; L.sound('thud'); }
+          else { h.k = 'off'; h.left = 2.2 + AR() * 1.6; h.live = false; }
+        } });
+    }
+    // FLOOR SPIKES under each rock, so it's no shelter: linger under one 0.8 s and its spikes poke out (marked) for
+    // 0.5 s, pop for 1.2 s, then sink and rest 1.5 s. sp.cyc = { k: 'down' | 'poke' | 'up' | 'rest', left, on }
+    const strips = [[2.5, 3], [13.5, 5], [26.5, 3]].map(([x, w]) => {
+      const sp = L.spike(x, 15, w, 'up', { hidden: true });
+      sp.cyc = { k: 'down', left: 0, on: 0 };
+      return sp;
+    });
+    arena.push((dt) => {
+      const p = L.player, under = (sp) => p.grounded && p.y + p.h > 14.5 && K.px() > sp.x && K.px() < sp.x + sp.w;
+      for (const sp of strips) {
+        const c = sp.cyc;
+        if (c.k === 'down') {
+          c.on = under(sp) ? c.on + dt : 0;
+          if (c.on > 0.8) { c.k = 'poke'; c.left = 0.5; c.on = 0; sp.target = 0.35; L.sound('click'); K.mark({ x: sp.x + 0.12, y: 14.52, w: sp.w - 0.24, h: 0.48, dur: 0.5 }); }
+        } else if ((c.left -= dt) <= 0) {
+          if (c.k === 'poke') { c.k = 'up'; c.left = 1.2; sp.pop(); }
+          else if (c.k === 'up') { c.k = 'rest'; c.left = 1.5; sp.hide(); }
+          else c.k = 'down';
+        }
+      }
+    });
+    // GOLD (phase 1): three coins lie about the arena at a time, never right by you, gone after 9 s. Three call the
+    // GIANT COIN: it flies in from behind you and knocks the Mimic out, the only way to stun it on the ground
+    const GOLD = [[1.7, 14.45], [8.3, 14.45], [11.9, 14.45], [19.2, 14.45], [23.7, 14.45], [30.3, 14.45],   // on the floor
+      [6.2, 12.8], [12.9, 12.8], [25.9, 12.8],                                                              // a jump up
+      [4, 11.45], [16, 11.45], [28, 11.45],                                                                 // on the rock
+      [16, 8.45], [10, 11.45], [22, 11.45]];                                  // the spiked perch, the crust, the rock over the right pit
+    let goldIn = 0.5;
+    const giantOut = () => L.hz.some((h) => h.atk === 'giant');
+    arena.push((dt) => {
+      if (b.phase > 1 || b.fly) return;
+      if (b.gold >= 3 && !giantOut() && !['stunned', 'struck', 'hurt', 'roar', 'wait'].includes(b.state)) { b.gold = 0; giant(); }
+      const out = L.hz.filter((h) => h.atk === 'gold');
+      if (out.length >= 3 || (goldIn -= dt) > 0) return;
+      goldIn = 0.3;
+      const free = GOLD.filter(([x, y]) => Math.hypot(x - K.px(), y - K.py()) > 4 && out.every((h) => Math.abs(h.x - x) + Math.abs(h.y - y) > 1.5)
+        && L.pickups.every((k) => Math.abs(k.x + 0.4 - x) + Math.abs(k.y + 0.4 - y) > 1));
+      if (!free.length) return;
+      const [x, y] = free[Math.floor(AR() * free.length)];
+      K.hz({ atk: 'gold', arena: true, stompable: true, x, y, r: 0.32, life: 9,
+        step(h, dt) { if ((h.life -= dt) <= 0) h.gone = true; },
+        onTouch(h) { h.gone = true; b.gold = Math.min(3, b.gold + 1); L.fx(h.x, h.y, '#ffd23f', 10, 5); L.sound('reveal'); return true; } });
+    });
+    function giant() {
+      L.say('GOLD RUSH!'); L.sound('win');
+      K.hz({ atk: 'giant', arena: true, live: false, x: K.px() < mc() ? 0.6 : 31.4, y: K.py() - 1, r: 0.9, sp: 6,
+        step(h, dt) {   // speeds up, homing in on the chest wherever it is (disguised, mid-air)
+          h.sp = Math.min(22, h.sp + 40 * dt);
+          const tx = mc(), ty = b.y + b.h / 2, d = Math.hypot(tx - h.x, ty - h.y);
+          if (d < 1) { h.gone = true; return bonk(); }
+          h.x += ((tx - h.x) / d) * h.sp * dt; h.y += ((ty - h.y) / d) * h.sp * dt;
+        } });
+    }
+    function bonk() {
+      if (b.dead || b.fly) return;
+      if (b.disguise || b.hidden) { for (const d of decoys) L.fx(d.x + d.w / 2, d.y + d.h / 2, '#8a5a2b', 12, 6); decoys.length = 0; const mid = mc(); b.w = 1.8; b.h = 1.4; b.x = mid - b.w / 2; b.disguise = null; b.hidden = false; }
+      if (b.tongue) b.tongue.gone = true;
+      b.y = FY; b.x = clamp(b.x, 1, 31 - b.w);
+      const pit = PITS.find(([a, z]) => mc() > a - 0.9 && mc() < z + 0.9);   // knocked out on the floor, on your side
+      if (pit) b.x = K.px() > (pit[0] + pit[1]) / 2 ? pit[1] + 0.1 : pit[0] - b.w - 0.1;
+      L.shake(0.4, 0.5); for (let i = 0; i < 3; i++) L.fx(mc(), b.y + 0.5, '#ffd23f', 14, 8);
+      L.say('KNOCKED OUT!'); stun(3);
+    }
+
+    // phase 1 gives you a job (the gold), so it pauses longer between moves than the other bosses
+    function idle(lo, hi) { K.set('idle'); b.idleFor = K.range(lo, hi) * PACE * (b.phase === 1 ? 2.2 : 1); }
     function leap() {
       const px = K.px(), dx = px - mc(), dir = Math.sign(dx) || -1;
-      // close: it aims a little past you (that's the weakness). far: it hops closer, onto solid floor
-      let tx = Math.abs(dx) <= 9 ? px + dir * 2.2 : mc() + dir * 6;
-      if (Math.abs(dx) > 9) for (const [a, z] of PITS) if (tx > a - 0.9 && tx < z + 0.9) tx = dir > 0 ? z + 1.4 : a - 1.4;
+      // close: it lands right where you stand. far: it hops closer. Never into the lava: short of the pit instead
+      let tx = Math.abs(dx) <= 9 ? px + K.range(-0.4, 0.4) : mc() + dir * 6;
+      for (const [a, z] of PITS) if (tx > a - 0.9 && tx < z + 0.9) tx = mc() < a ? a - 1.0 : z + 1.0;
       tx = clamp(tx, 1.9, 30.1);
       K.mark({ x: tx - 0.9, y: FY, w: 1.8, h: b.h, dur: T, bang: true });
-      K.set('leap', { vx: (tx - mc()) / T, vy: -0.5 * GR * T, face: dir }); L.sound('jump');
+      K.set('leap', { vx: (tx - mc()) / T, vy: -0.5 * GR * T, face: dir, atk: 'leap' }); L.sound('jump');
     }
     function coins() {
       const n = K.by(4, 6, 8);
@@ -1407,12 +1768,6 @@ B.mimicBoss = {
         step(h, dt) { if (h.warn > 0) { h.warn -= dt; if (h.warn <= 0) { h.live = true; L.sound('thud'); L.shake(0.2, 0.3); } return; } h.up += dt; if (h.up > 0.7) h.gone = true; } });
     }
     function stun(sec) { K.set('stunned'); b.stun = sec; L.sound('thud'); K.clear(); }
-    function swallowGrab(p) {
-      p.vx = p.vy = 0; K.set('struck'); b.lid = 1;
-      const spit = () => { p.vy = -15 * L.g; p.vx = -(Math.sign(mc() - K.px()) || 1) * 9; p.grounded = false; };
-      grab(L, b, K, 'swallow', () => { spit(); stun(K.by(1.7, 1.5, 1.3)); b.choke = true; },
-        () => { if (b.state === 'struck') { spit(); b.lid = 0; idle(0.3, 0.5); } });
-    }
     function disguise() {
       // it vanishes, and 3 crates appear; one of them is the Mimic
       L.fx(mc(), b.y + 0.7, '#ffd23f', 20, 8); b.hidden = true;
@@ -1445,11 +1800,6 @@ B.mimicBoss = {
       K.set('dashTell', { tellFor: tell, stopAt });
       K.mark({ x: b.face > 0 ? b.x : 1, y: FY, w: b.face > 0 ? 31 - b.x : b.x + b.w - 1, h: b.h, dur: tell, bang: true });
     }
-    // WRONG WAY: a second's warning, then your controls flip for a while
-    function hex(sec) {
-      L.say('wrong way in 1...'); L.sound('flip');
-      L.wait(1, () => { if (!b.dead) { L.invertT = sec; L.say('WRONG WAY'); L.sound('trap'); } });
-    }
 
     // ---- flying (phases 2 and 3)
     const LR = rng(4242 + 7919 * L.deaths);   // where the lazers turn up: its own stream
@@ -1459,10 +1809,15 @@ B.mimicBoss = {
         step(h, dt) { h.x += h.vx * dt; h.y += h.vy * dt; h.life -= dt; if (h.life <= 0 || h.x < 0.6 || h.x > 31.4 || h.y < 1.6 || h.y > 16) h.gone = true; } });
     }
     const aim = () => Math.atan2(K.py() - (b.y + 0.8), K.px() - mc());
+    function ring(turn) { for (let i = 0, n = K.by(0, 16, 20); i < n; i++) bullet(b.off + ((i + turn) / n) * Math.PI * 2, K.by(0, 4.4, 5)); L.sound('pop'); }
     function hover() { b.hx = clamp(K.px() + (K.px() < 16 ? 1 : -1) * K.range(4, 8) - b.w / 2, 1.5, 28.7); b.hy = K.range(3.6, 6.2); }
+    // the rain's gap, the one way through: on open floor on your stretch, never under rock (its spikes pop if you
+    // wait there) or in a lavafall. Until the rain is down it throws nothing else, won't swoop, and the floor won't
+    // turn to lava (rainOut)
+    const GAPS = [7.2, 12.2, 19.4, 24.7], rainOut = () => L.hz.some((h) => h.atk === 'rain' && h.y < 13);
     function rainTell() {
-      b.gap = clamp(K.px() + K.range(-6, 6), 3, 29);   // the one way through: run to it (always over solid floor)
-      for (const [a, z] of PITS) if (b.gap > a - 1.2 && b.gap < z + 1.2) b.gap = b.gap < (a + z) / 2 ? a - 1.8 : z + 1.8;
+      const side = (x) => (x < 10 ? 0 : x < 22 ? 1 : 2), mine = GAPS.filter((x) => side(x) === side(K.px()));
+      b.gap = mine[Math.floor(K.R() * mine.length)];
       K.set('rainTell', { tellFor: 0.9 });
       K.mark({ x: 1, y: 2.3, w: b.gap - 1.9 - 1, h: 12.7, dur: 0.9, bang: true });
       K.mark({ x: b.gap + 1.9, y: 2.3, w: 31 - b.gap - 1.9, h: 12.7, dur: 0.9, bang: true });
@@ -1470,80 +1825,90 @@ B.mimicBoss = {
     function flyChoose() {
       const p = b.phase, out = L.hz.filter((h) => h.atk === 'barrage').length;
       hover();
-      if (out > (p >= 3 ? 12 : 6)) { K.set('hover', { idleFor: 0.3 }); return; }   // the last barrage clears first
-      const pick = K.weighted([[2, 'ring'], [1.6, 'spiral'], [2, 'fan'], [lava.k === 'down' ? 1.3 : 0, 'rain'], [1.1, 'swoop'], [0.4, 'hover']]);
-      if (pick === 'hover') K.set('hover', { idleFor: K.range(0.4, 0.8) * PACE });
+      if (out > (p >= 3 ? 16 : 10) || rainOut()) { K.set('hover', { idleFor: 0.2 }); return; }   // the last barrage mostly clears first; the rain's gap stays safe
+      const pick = K.weighted([[2, 'ring'], [1.6, 'spiral'], [1.4, 'flower'], [2, 'fan'], [lava.k === 'down' ? 1.3 : 0, 'rain'], [1.1, 'swoop'], [0.2, 'hover']]);
+      if (pick === 'hover') K.set('hover', { idleFor: K.range(0.3, 0.6) * PACE });
       else if (pick === 'rain') rainTell();
       else if (pick === 'swoop') {
-        const g = L.player.grounded && L.player.ground ? L.player.ground.y : 15, tell = K.by(0, 0.7, 0.6);
+        const g = L.player.grounded && L.player.ground ? L.player.ground.y : 15, tell = K.by(0, 0.55, 0.45);
         b.to = { x: clamp(K.px() - b.w / 2, 1, 31 - b.w), y: g - b.h };
         K.set('swoopTell', { tellFor: tell });
-        K.mark({ x: b.to.x, y: b.to.y, w: b.w, h: b.h, dur: tell + 0.45, bang: true });
-      } else K.set(pick + 'Tell', { tellFor: K.by(0, 0.6, 0.5) });
+        K.mark({ x: b.to.x, y: b.to.y, w: b.w, h: b.h, dur: tell + 0.38, bang: true });
+      } else K.set(pick + 'Tell', { tellFor: K.by(0, 0.45, 0.38) });
     }
     function dropLazer() {
       const side = (x) => (x < 10 ? 0 : x < 22 ? 1 : 2), d = (x, y) => Math.hypot(x - K.px(), y - K.py());
-      let ok = SPOTS.filter(([x, y]) => y > 9 && d(x, y) > 3 && !(lava.k !== 'down' && y > 13));   // never on the spiked perch
+      const lying = L.pickups.filter((k) => k.type === 'laser');
+      let ok = LZ.filter(([x, y]) => d(x, y) > 2.5 && !(lava.k !== 'down' && y > 13) && lying.every((k) => Math.abs(k.x + 0.4 - x) + Math.abs(k.y + 0.4 - y) > 1));
       const near = ok.filter(([x, y]) => side(x) === side(K.px()) && d(x, y) < 10);   // on your stretch of floor if it can
       if (near.length) ok = near;
-      const [x, y] = ok[Math.floor(LR() * ok.length)] || SPOTS[0];
+      if (!ok.length) return;
+      const [x, y] = ok[Math.floor(LR() * ok.length)];
       L.pickup('laser', x, y, { life: 12 });
     }
     // phase 3: the floor turns to lava every few seconds (marked first), holds, sinks. Up on the rock you're fine
     function lavaTick(dt) {
       lava.t += dt;
-      if (lava.k === 'down' && lava.t > lava.next) { lava.k = 'warn'; lava.t = 0; K.mark({ x: 1, y: 13, w: 30, h: 3.4, dur: 1.6, bang: true }); L.say('THE FLOOR IS LAVA'); L.sound('trap'); }
+      if (lava.k === 'down' && lava.t > lava.next && !rainOut()) { lava.k = 'warn'; lava.t = 0; K.mark({ x: 1, y: 13, w: 30, h: 3.4, dur: 1.6, bang: true }); L.say('THE FLOOR IS LAVA'); L.sound('trap'); }
       else if (lava.k === 'warn' && lava.t > 1.6) { lava.k = 'up'; lava.t = 0; lava.hz = K.hz({ atk: 'rising', x: 1, y: 16.4, w: 30, h: 0, respawn: { x: 15.6, y: 11.1 } }); }
       else if (lava.k === 'up') { lava.y = 16.4 - Math.min(1, lava.t) * 3.4; if (lava.t > 4.5) { lava.k = 'sink'; lava.t = 0; } }
       else if (lava.k === 'sink') { lava.y = 13 + Math.min(1, lava.t) * 3.4; if (lava.t > 1) { lava.k = 'down'; lava.t = 0; lava.next = K.range(7, 10); if (lava.hz) lava.hz.gone = true; lava.hz = null; } }
       if (lava.hz) { lava.hz.y = lava.y; lava.hz.h = 16.4 - lava.y; }
     }
     function flyUpdate(dt) {
-      if (['hover', 'ringTell', 'spiralTell', 'fanTell', 'rainTell', 'ring', 'spiral', 'fan', 'hurtAir', 'roar', 'climb'].includes(b.state)) {
+      if (['hover', 'ringTell', 'spiralTell', 'flowerTell', 'fanTell', 'rainTell', 'ring', 'spiral', 'flower', 'fan', 'hurtAir', 'roar', 'climb'].includes(b.state)) {
         const sp = b.state === 'climb' ? 12 : 5;   // it drifts to its spot, bobbing
         b.x += clamp(b.hx - b.x, -sp * dt, sp * dt); b.y += clamp(b.hy - b.y, -sp * dt, sp * dt) + Math.sin(L.t * 4) * 0.4 * dt;
       }
       b.face = Math.sign(K.px() - mc()) || b.face;
-      // the lazer turns up whenever you have none
-      if (!L.player.laser && !L.pickups.some((k) => k.type === 'laser')) { b.lzIn -= dt; if (b.lzIn <= 0) { dropLazer(); b.lzIn = 1.5 + LR(); } }
+      // lazers turn up all the time: two lying about while you have none, a spare one while you hold one
+      if (L.pickups.filter((k) => k.type === 'laser').length < (L.player.laser ? 1 : 2)) { b.lzIn -= dt; if (b.lzIn <= 0) { dropLazer(); b.lzIn = 0.8 + LR() * 0.6; } }
       if (b.phase >= 3) {
         lavaTick(dt);
         L.dark = Math.max(1.5, 5 + (L.lightT > 0 ? 2.5 : 0) - (L.darkT > 0 ? 2.4 : 0));
-        if ((b.hexIn -= dt) <= 0) { hex(4); b.hexIn = K.range(9, 13); }
       }
       const p = b.phase;
       switch (b.state) {
         case 'hover': if (b.st >= b.idleFor) flyChoose(); return;
         case 'roar': if (b.st >= 1.4) { hover(); K.set('hover', { idleFor: 0.2 }); } return;
         case 'hurtAir': if (b.st >= 0.6) { hover(); K.set('hover', { idleFor: 0.3 }); } return;
-        case 'ringTell': if (b.st >= b.tellFor) { K.set('ring', { off: K.range(0, 6.3) }); for (let i = 0, n = K.by(0, 10, 14); i < n; i++) bullet(b.off + (i / n) * Math.PI * 2, K.by(0, 3.8, 4.4)); L.sound('pop'); } return;
-        case 'ring':   // phase 3: a second ring, turned half a gap
-          if (p >= 3 && b.st >= 0.45 && !b.twice) { b.twice = true; for (let i = 0; i < 14; i++) bullet(b.off + ((i + 0.5) / 14) * Math.PI * 2, 4.4); L.sound('pop'); }
-          if (b.st >= 0.8) { b.twice = false; K.set('hover', { idleFor: K.range(0.4, 0.8) * PACE }); }
+        case 'ringTell': if (b.st >= b.tellFor) { K.set('ring', { off: K.range(0, 6.3), rings: 1 }); ring(0); } return;
+        case 'ring':   // more rings, each turned half a gap: two in phase 2, three in phase 3
+          if (b.rings < K.by(0, 2, 3) && b.st >= b.rings * 0.4) ring(b.rings++ % 2 ? 0.5 : 0);
+          if (b.st >= K.by(0, 0.8, 1.2)) K.set('hover', { idleFor: K.range(0.3, 0.6) * PACE });
           return;
         case 'spiralTell': if (b.st >= b.tellFor) K.set('spiral', { spin: aim() + Math.PI, emit: 0, turn: K.pick([-1, 1]) * 0.33 }); return;
         case 'spiral':
-          if ((b.emit -= dt) <= 0) { b.emit = 0.12; for (let a = 0, n = K.by(0, 1, 2); a < n; a++) bullet(b.spin + (a / n) * Math.PI * 2, 3.5); b.spin += b.turn; }
-          if (b.st >= 1.6) K.set('hover', { idleFor: K.range(0.5, 0.9) * PACE });
+          if ((b.emit -= dt) <= 0) { b.emit = 0.09; for (let a = 0, n = K.by(0, 2, 3); a < n; a++) bullet(b.spin + (a / n) * Math.PI * 2, K.by(0, 4, 4.6)); b.spin += b.turn; }
+          if (b.st >= 2) K.set('hover', { idleFor: K.range(0.3, 0.6) * PACE });
+          return;
+        case 'flowerTell': if (b.st >= b.tellFor) K.set('flower', { spin: aim(), emit: 0 }); return;
+        case 'flower':   // two spirals turning opposite ways: the gaps open and close
+          if ((b.emit -= dt) <= 0) {
+            b.emit = 0.15;
+            for (let a = 0, n = K.by(0, 2, 3); a < n; a++) { const o = (a / n) * Math.PI * 2; bullet(b.spin + o, 4); bullet(-b.spin + o, 4); }
+            b.spin += 0.21;
+          }
+          if (b.st >= 1.8) K.set('hover', { idleFor: K.range(0.3, 0.6) * PACE });
           return;
         case 'fanTell': if (b.st >= b.tellFor) K.set('fan', { volley: 0 }); return;
-        case 'fan':   // three volleys, each aimed where you are
-          if (b.st >= b.volley * 0.4) {
-            const a0 = aim(), n = K.by(0, 3, 5);
-            for (let i = 0; i < n; i++) bullet(a0 + (i - (n - 1) / 2) * 0.2, 5.5);
-            L.sound('pop'); if (++b.volley >= K.by(0, 2, 3)) K.set('hover', { idleFor: K.range(0.5, 0.9) * PACE });
+        case 'fan':   // volleys, each aimed where you are
+          if (b.st >= b.volley * 0.32) {
+            const a0 = aim(), n = K.by(0, 5, 7);
+            for (let i = 0; i < n; i++) bullet(a0 + (i - (n - 1) / 2) * 0.18, K.by(0, 6.5, 7.5));
+            L.sound('pop'); if (++b.volley >= K.by(0, 3, 4)) K.set('hover', { idleFor: K.range(0.3, 0.6) * PACE });
           }
           return;
         case 'rainTell':
           if (b.st >= b.tellFor) {
-            for (let x = 1.4; x < 30.7; x += 1.15) if (Math.abs(x - b.gap) > 1.8) K.hz({ atk: 'rain', x, y: 2.3, r: 0.24, vx: 0, vy: 5.5, shootable: true, life: 4,
+            for (let x = 1.4; x < 30.7; x += 1) if (Math.abs(x - b.gap) > 1.7) K.hz({ atk: 'rain', x, y: 2.3, r: 0.24, vx: 0, vy: 6.5, shootable: true, life: 4,
               step(h, dt) { h.y += h.vy * dt; h.life -= dt; if (h.life <= 0 || h.y > 16) h.gone = true; } });
-            L.sound('pop'); K.set('hover', { idleFor: K.range(0.8, 1.2) });
+            L.sound('pop'); K.set('hover', { idleFor: K.range(0.6, 0.9) });
           }
           return;
         case 'swoopTell': if (b.st >= b.tellFor) K.set('swoop', { from: { x: b.x, y: b.y } }); return;
         case 'swoop': {   // down onto the red spot, then back up
-          const k = Math.min(1, b.st / 0.45);
+          const k = Math.min(1, b.st / 0.38);
           b.atk = 'swoop'; b.x = lerp(b.from.x, b.to.x, k); b.y = lerp(b.from.y, b.to.y, k * k);
           if (k >= 1) { L.shake(0.3, 0.4); L.sound('thud'); L.fx(mc(), b.y + b.h, '#ffd23f', 12, 6); hover(); K.set('climb'); }
           return;
@@ -1559,12 +1924,13 @@ B.mimicBoss = {
 
     function choose() {
       const d = Math.abs(K.px() - mc()), p = b.phase;
+      // under rock there's no room to jump a dash or a tongue, so it doesn't start one while you're under (or by) one
+      const roofed = L.blocks.some((s) => s.edge && s.solid && s.h < 1 && s.y > 11 && s.y < 13 && K.py() > s.y && K.px() > s.x - 0.45 && K.px() < s.x + s.w + 0.45);
       const pick = K.weighted([
-        [d <= 9 ? 3.4 : 5, 'leap'], [d < 8 ? 2 : 0.4, 'tongue'], [1.6, 'coins'], [d > 3 ? 1.6 : 0.3, 'dash'],
+        [d <= 9 ? 2.6 : 4, 'leap'], [d < 8 && !roofed ? 2 : 0, 'tongue'], [1.6, 'coins'], [roofed ? 0 : d > 3 ? 1.6 : 0.3, 'dash'],
         [1, 'disguise'], [0.3, 'scuttle'], [0.1, 'sit'],
-        [d > 3 ? 0.7 : 0, 'fakedash'],          // it dashes, stops short... and the tongue comes out
+        [d > 3 && !roofed ? 0.7 : 0, 'fakedash'],   // it dashes, stops short... and the tongue comes out
         [d > 4 ? 0.8 : 0, 'faking'],            // it flips over, stars and all: the eyes stay lit
-        [L.invertT > 0 ? 0 : 0.6, 'hex'],       // WRONG WAY
       ]);
       b.face = Math.sign(K.px() - mc()) || b.face;
       if (pick === 'leap') K.set('leapTell', { tellFor: K.by(0.5, 0.42, 0.35) });
@@ -1573,7 +1939,6 @@ B.mimicBoss = {
       else if (pick === 'dash' || pick === 'fakedash') dashTell(0.35, pick === 'fakedash' ? K.range(0.15, 0.3) : 0);
       else if (pick === 'faking') { K.set('faking', { fakeFor: K.range(1.6, 2.4) }); L.sound('thud'); }
       else if (pick === 'disguise') disguise();
-      else if (pick === 'hex') { hex(3.5); idle(0.6, 0.9); }
       else if (pick === 'scuttle') { K.set('scuttle', { dir: K.chance(0.6) ? -b.face : b.face, runFor: K.range(0.25, 0.6) }); }
       else idle(0.4, 0.9);   // sitting still, like any chest
     }
@@ -1583,7 +1948,8 @@ B.mimicBoss = {
       b.st += dt;
       K.tick(dt);
       for (const f of arena) f(dt);
-      b.lid = ['tongueTell', 'tongue', 'coinTell', 'dash', 'leap', 'ring', 'spiral', 'fan', 'swoop', 'sprout'].includes(b.state) || (b.fly && b.state.endsWith('Tell')) ? 1 : b.state === 'leapTell' ? 0.5 : 0;
+      b.note = b.phase === 1 && !b.fly ? (giantOut() ? 'GOLD RUSH!' : `GOLD ${b.gold}/3`) : null;
+      b.lid = ['tongueTell', 'tongue', 'coinTell', 'dash', 'leap', 'ring', 'spiral', 'flower', 'fan', 'swoop', 'sprout'].includes(b.state) || (b.fly && b.state.endsWith('Tell')) ? 1 : b.state === 'leapTell' ? 0.5 : 0;
       b.legs = b.fly || ['idle', 'hiding', 'stunned', 'struck', 'wait', 'faking', 'sprout'].includes(b.state) ? 0 : 1;
       if (b.fly || b.state === 'sprout') return flyUpdate(dt);
       switch (b.state) {
@@ -1610,12 +1976,12 @@ B.mimicBoss = {
           if (b.st >= 0.7) {
             const [a, z] = PITS.find(([a, z]) => mc() > a - 0.5 && mc() < z + 0.5) || PITS[0];
             const right = K.px() > (a + z) / 2;
-            b.x = right ? z : a - b.w; b.y = FY; L.fx(mc(), 15, '#ff7a1a', 16, 6); stun(K.by(2.4, 2.1, 1.8));
+            b.x = right ? z : a - b.w; b.y = FY; L.fx(mc(), 15, '#ff7a1a', 16, 6); idle(0.2, 0.4);
           }
           return;
         case 'stunned':
           b.stun -= dt;
-          if (b.stun <= 0) { b.choke = false; L.sound('trap'); dashTell(0.25, 0); }
+          if (b.stun <= 0) { L.sound('trap'); dashTell(0.25, 0); }
           return;
         case 'tongueTell':
           if (b.st >= b.tellFor) {
@@ -1629,11 +1995,12 @@ B.mimicBoss = {
           return;
         }
         case 'coinTell': if (b.st >= b.tellFor) { coins(); idle(0.4, 0.8); } return;
-        case 'dashTell': if (b.st >= b.tellFor) { b.face = Math.sign(K.px() - mc()) || b.face; K.set('dash'); L.sound('jump'); } return;
+        case 'dashTell': if (b.st >= b.tellFor) { b.face = Math.sign(K.px() - mc()) || b.face; K.set('dash', { atk: 'dash' }); L.sound('jump'); } return;
         case 'dash': {
           if (b.stopAt && b.st >= b.stopAt) { b.stopAt = 0; L.say('blep'); tongueTell(0.3); return; }   // stops short: tongue
-          b.x = clamp(b.x + b.face * K.by(12, 13, 14) * dt, 1, 31 - b.w);
-          if (overPit(mc())) { K.set('lava'); b.vy = 3; L.sound('trap'); return; }   // dashed straight into the lava
+          const nx = clamp(b.x + b.face * K.by(12, 13, 14) * dt, 1, 31 - b.w);
+          if (PITS.some(([a, z]) => nx + b.w / 2 > a - 0.5 && nx + b.w / 2 < z + 0.5)) { idle(0.2, 0.5); return; }   // it brakes at the lava
+          b.x = nx;
           if (b.st >= 1.1 || b.x <= 1 || b.x >= 31 - b.w) idle(0.3, 0.6);
           return;
         }
@@ -1643,19 +2010,16 @@ B.mimicBoss = {
         default: return;
       }
     };
-    // any touch is a bite: it swallows you (mash). Stunned, a touch is your STRIKE
+    // any touch is a bite (a life, no escaping it). Knocked out by the giant coin, a touch is your STRIKE
     b.onTouch = (b, p) => {
       if (L.t < (b.safeUntil || 0)) return true;
-      if (b.fly || b.state === 'sprout') return false;   // in the air it's just a chest of teeth flying into you
       if (b.state === 'lava') return true;
       if (b.state === 'stunned') { strike(L, b, K, 'SLAM IT SHUT!', () => { L.say('it bit your sword'); dashTell(0.2, 0); }); return true; }
       if (b.state === 'faking') L.say('it was faking');
-      swallowGrab(p); return true;
+      return false;
     };
-    b.onParry = (b, src) => {   // a parried tongue, bite or body slam stuns it (in the air: knocks it back up)
-      if (b.fly) { if (src === b) { hover(); K.set('hurtAir'); } return; }
-      if (src === b || src.atk === 'tongue' || src.atk === 'swallow') { if (b.tongue) b.tongue.gone = true; b.lid = 0; b.y = FY; stun(K.by(1.6, 1.4, 1.2)); L.say('staggered!'); }
-    };
+    // the shield only saves you (no stun: gold is the only way). In the air, a blocked body slam knocks it back up
+    b.onBlock = (b, src) => { if (b.fly && src === b) { hover(); K.set('hurtAir'); } };
     // THE LAZER: the only thing that hurts it in the air
     b.onBeam = (b) => {
       if (!b.fly || b.inv > 0 || ['roar', 'sprout'].includes(b.state)) { L.say('it shrugged it off'); return; }
@@ -1663,19 +2027,21 @@ B.mimicBoss = {
     };
     b.onHit = () => {
       if (b.fly) { K.clear('rising'); hover(); b.hy = Math.min(b.hy, 4.5); K.set('hurtAir'); for (let i = 0; i < 3; i++) L.fx(mc(), b.y + 0.5, '#ffd23f', 10, 7); return; }
-      K.set('hurt'); b.choke = false;
+      K.set('hurt');
       const p = L.player, dir = Math.sign(mc() - K.px()) || 1;
       p.vx = -dir * 7; p.vy = -11 * L.g; p.grounded = false;
       for (let i = 0; i < 3; i++) L.fx(mc(), b.y + 0.5, '#ffd23f', 10, 7);
     };
     b.onPhase = () => {
       L.sound('trap'); L.shake(0.6, 0.6); K.clear('rising');
+      for (const h of L.hz) if (h.atk === 'gold' || h.atk === 'giant') h.gone = true;   // gold is phase 1's
+      b.gold = 0;
       if (b.phase === 2) {   // it grows wings
         decoys.length = 0; b.disguise = null; b.hidden = false; b.w = 1.8; b.h = 1.4; b.y = FY;
         K.set('sprout'); b.inv = 2.4; L.say('...it has WINGS?!');
         const p = L.player, d = K.px() - mc();
         if (Math.abs(d) < 6) { p.vx = Math.sign(d) * 11; p.vy = -8 * L.g; p.grounded = false; }
-      } else { K.set('roar'); b.inv = 1.6; L.say('LIGHTS OUT'); b.hexIn = 4; lava.next = 3; }
+      } else { K.set('roar'); b.inv = 1.6; L.say('LIGHTS OUT'); lava.next = 3; }
     };
     b.onDefeat = () => L.playCine(outro(), () => { L.killBoss(b); L.win(); });
 
@@ -1707,7 +2073,7 @@ B.mimicBoss = {
     function outro() {
       K.once = {};   // the intro's cues are spent
       K.set('dying'); b.hidden = false; b.disguise = null; b.w = 1.8; b.h = 1.4; b.y = FY; decoys.length = 0;
-      b.fly = false; b.wings = 0; L.dark = 0; L.invertT = 0; b.x = clamp(b.x, 1, 31 - b.w);
+      b.fly = false; b.wings = 0; L.dark = 0; b.x = clamp(b.x, 1, 31 - b.w);
       if (PITS.some(([a, z]) => mc() > a - 0.9 && mc() < z + 0.9)) b.x = 15.1;   // it comes down on solid rock
       return {
         dur: 6.4,
@@ -1797,8 +2163,24 @@ function drawCoreHz(h, b, t, D) {
     const y = D.sn(h.y * 30);
     D.R(30, y, 900, 16.4 * 30 - y, 'rgba(255,122,26,0.85)'); D.R(30, y, 900, 4, '#ffd23f');
     for (let i = 0; i < 14; i++) D.R(30 + ((i * 67 + Math.floor(t * 30) * 2) % 896), y + 8 + (i % 3) * 10, 4, 4, '#ffd23f');
-  } else if (h.atk === 'coins') {
-    D.disc(h.x, h.y, 4, h.live ? '#ffd23f' : '#ff7a1a'); D.disc(h.x, h.y, 2, '#fff0a0');
+  } else if (h.atk === 'coins') {   // molten: red-hot, nothing like the gold you collect
+    D.disc(h.x, h.y, 4, '#0c080c'); D.disc(h.x, h.y, 3, h.live ? '#ff4a1a' : '#8a2a10'); D.disc(h.x, h.y, 1, '#ffd23f');
+  } else if (h.atk === 'gold') {   // gold to collect: it spins, glints, and blinks for its last 2 s
+    if (h.life < 2 && !D.calm && Math.floor(t * 8) % 2) return;
+    const cx = D.sn(h.x * 30), cy = D.sn(h.y * 30), rx = [4, 3, 1, 3][Math.floor(t * 8 + h.x) % 4];
+    const oval = (rw, rh, col) => { for (let j = -rh; j < rh; j++) { const hw = Math.max(1, Math.round(rw * Math.sqrt(1 - ((j + 0.5) / rh) ** 2))); D.R(cx - hw * 2, cy + j * 2, hw * 4, 2, col); } };
+    oval(rx + 1, 5, '#0c080c'); oval(rx, 4, '#ffd23f'); if (rx > 1) oval(rx - 1, 2, '#fff0a0');
+    if (!D.calm && Math.floor(t * 3 + h.x) % 3 === 0) D.R(cx + 6, cy - 10, 2, 2, '#ffffff');
+  } else if (h.atk === 'giant') {   // the giant coin, on its way to the chest
+    D.disc(h.x, h.y, 14, '#0c080c'); D.disc(h.x, h.y, 13, '#ffd23f'); D.disc(h.x, h.y, 9, '#d8a428'); D.disc(h.x, h.y, 7, '#ffd23f');
+    D.R(D.sn(h.x * 30) - 14, D.sn(h.y * 30) - 18, 6, 4, '#fff0a0');
+  } else if (h.atk === 'lavafall') {   // the crack it pours from glows all the time; drips while it's red, then the column
+    const x = D.sn(h.x * 30), w = D.sn(h.w * 30), top = 60, bot = 450;
+    D.R(x, top, w, 4, '#ff7a1a'); D.R(x + 6, top, w - 12, 2, '#ffd23f');
+    if (h.k === 'warn') { for (let i = 0; i < 3; i++) D.R(x + 4 + i * 8, top + D.sn((t * 260 + i * 70) % 380), 4, 6, i % 2 ? '#ffd23f' : '#ff7a1a'); return; }
+    if (h.k !== 'pour') return;
+    D.R(x, top, w, bot - top, '#ff7a1a'); D.R(x, top, 2, bot - top, '#ffd23f'); D.R(x + w - 2, top, 2, bot - top, '#cc3a1a');
+    for (let i = 0; i < 6; i++) D.R(x + 6 + (i % 3) * 4, top + D.sn((t * 300 + i * 67) % (bot - top - 12)), 2, 12, '#ffd23f');
   } else if (h.atk === 'lava') {
     if (!h.live) { const k = 1 - h.warn / 0.7; for (let i = 0; i < 4; i++) D.R(h.x * 30 + 6 + i * 13, 16.4 * 30 - ((t * 120 + i * 23) % (20 + k * 60)), 6, 6, i % 2 ? '#ffd23f' : '#ff7a1a'); return; }
     D.R(h.x * 30, h.y * 30, h.w * 30, h.h * 30, 'rgba(255,122,26,0.85)');
