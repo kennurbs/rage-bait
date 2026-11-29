@@ -1,0 +1,13 @@
+.git
+node_modules
+dist
+target
+src/sim/pkg
+graphify-out
+test-results
+playwright-report
+tests
+tools
+*.log
+.env
+.env.*
