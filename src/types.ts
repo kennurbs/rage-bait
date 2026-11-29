@@ -5,6 +5,7 @@ export type GameState = 'title' | 'mode' | 'select' | 'play' | 'end' | 'admin' |
 export type LinkColor = 'orange' | 'green' | 'purple' | 'red' | 'blue';
 export type SpikeDir = 'up' | 'down';
 export type LightColor = 'red' | 'green';
+export type MobKind = 'slime' | 'goblin' | 'archer';
 export type ConsoleFamily = 'xbox' | 'ps' | 'nintendo';
 // level scripts (src/*/levels/*.ts) get the whole runtime
 export type LevelRuntime = Level;
@@ -177,6 +178,41 @@ export interface Pad {
 export interface Flag extends Rect {
   kind: 'flag';
   evil: boolean;
+}
+export interface MobOptions {
+  dir?: number;
+  speed?: number;
+  minX?: number;
+  maxX?: number;
+  aggro?: number;
+  hop?: number;
+  fireRate?: number;
+  drawTime?: number;
+  arrowSpeed?: number;
+  edge?: boolean;
+}
+export interface Mob extends Rect {
+  kind: MobKind;
+  vx: number;
+  vy: number;
+  face: number;
+  grounded: boolean;
+  dead: boolean;
+  deadT: number;
+  t: number;
+  speed: number;
+  minX: number;
+  maxX: number;
+  aggro: number;
+  hop: number;
+  hopT: number;
+  fireRate: number;
+  drawTime: number;
+  arrowSpeed: number;
+  fireT: number;
+  drawT: number;
+  aim: { x: number; y: number; vx: number; vy: number; rot: number } | null;
+  edge: boolean;
 }
 export interface ButtonOptions {
   color?: LinkColor;

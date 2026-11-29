@@ -145,13 +145,31 @@ const run = ([onlyCourse, onlyLevel]) => {
 
   // seconds left in a laser's off window (-1 while it is on)
   const off = (l, L) => { const c = (L.t + l.phase) % (l.on + l.off); return c < l.on ? -1 : l.on + l.off - c; };
+  // jump when a live mob or incoming goblin arrow threatens p on the current floor
+  const mobThreat = (L, p, rad = 2.0) => {
+    if (!p.grounded || p.dead || p.done || L.g < 0) return false;
+    const px = p.x + p.w / 2, py = p.y + p.h / 2, foot = p.y + p.h;
+    const lead = rad + L.jumpDelay * 8;
+    for (const m of L.mobs) {
+      if (m.dead || Math.abs((m.y + m.h) - foot) > 1.35) continue;
+      const dx = (m.x + m.w / 2) - px;
+      if (Math.abs(dx) < (dx * (p.vx - m.vx) > -0.5 ? lead : 1.25)) return true;
+    }
+    for (const h of L.hz) {
+      if (!h.mobArrow || !h.live || h.gone) continue;
+      for (let t = 0.02; t <= 0.38; t += 0.04) {
+        if (Math.abs(h.x + h.vx * t - (px + p.vx * t)) < 0.78 && Math.abs(h.y + h.vy * t - py) < 0.78) return true;
+      }
+    }
+    return false;
+  };
   // run a hop list, then hand over to tail(L, k, st) once all n hops are done
   const then = (hop, n, tail) => (L, k, st) => { const r = hop(L, k, st); return st.i >= n ? tail(L, k, st) : r; };
   // walk right, but stand still while the next beam ahead is on (or about to be)
   const beamWait = (L, k, g) => { const l = L.lasers.find((b) => b.x + 0.7 > L.px); k.right = !(l && g && L.px > l.x - 3 && L.px < l.x - 0.9 && off(l, L) < 0.6); };
   const ladderLie = then(hopper([
     { d: 1, prep: 10.95, at: 10.95, hold: 130, upTo: 8.3, to: 13 },
-    { d: 1, at: 14.2, to: 18.2 },
+    { d: 1, at: 13.5, hold: 20, to: 17.5 },
     { d: 1, prep: 19.95, at: 19.95, hold: 130, upTo: 3.5, to: 24 },
   ]), 3, (L, k, st) => {
     const g = L.player.grounded, d = L.doors[0];
@@ -164,8 +182,8 @@ const run = ([onlyCourse, onlyLevel]) => {
     { d: 1, stop: 1, at: 13.9, to: 18.5 },
   ]), 3, (L, k, st) => { k.right = 1; return J(st, 'z', L.player.grounded && L.px > 27.2) ? 10 : false; });
   const sawtooth = then(hopper([
-    { d: 1, at: 10.5, to: 16 }, { d: 1, at: 25.9, to: 30 }, { d: -1, at: 28.4, to: 23 }, { d: -1, at: 18.5, to: 13 }, { d: -1, at: 11.5, to: 6 },
-    { d: -1, at: 4.8, to: 1.5 }, { d: 1, at: 2.3, to: 7 }, { d: 1, at: 13.5, to: 19 }, { d: 1, at: 23.6, to: 28 },
+    { d: 1, at: 10.5, to: 16 }, { d: 1, at: 25.9, to: 30 }, { d: -1, at: 28.4, to: 25.2 }, { d: -1, at: 18.5, to: 13 }, { d: -1, at: 11.7, hold: 40, to: 6.8 },
+    { d: -1, at: 6.2, to: 1.5 }, { d: 1, at: 2.3, to: 7 }, { d: 1, at: 13.5, to: 19 }, { d: 1, at: 23.6, to: 28 },
   ]), 9, (L, k) => { k.right = 1; return false; });
   const doubleCross = (() => {
     const up = hopper([{ d: 1, at: 23.6, to: 26.3 }, { d: 1, stop: 1, at: 26.6, to: 29.4 }]);
@@ -838,35 +856,58 @@ const run = ([onlyCourse, onlyLevel]) => {
       if (wantDir > 0) k.right = 1; if (wantDir < 0) k.left = 1;
       return false;
     },
-    // 31 Laser Tag: wait out each beam (the run speeds up halfway), tap over the last spike
-    (L, k, st) => { const g = L.player.grounded; beamWait(L, k, g); return J(st, 'a', g && L.px > 27.4) ? 10 : false; },
+    // 31 Laser Tag: wait out each beam, jump pits and stomp/dodge mobs, tap over the last spike
+    (L, k, st) => {
+      const g = L.player.grounded; beamWait(L, k, g);
+      if (!g && L.px > 13.6 && L.px < 15.2) k.right = 0;
+      if (J(st, 'p1', g && L.px > 10.1)) return true;
+      if (J(st, 'p2', g && L.px > 21.1)) return 22;
+      if (J(st, 'a', g && L.px > 27.2)) return 10;
+      return k.right && mobThreat(L, L.player) ? 18 : false;
+    },
     // 32 Ladder Lie
-    ladderLie,
+    (L, k, st) => {
+      const r = ladderLie(L, k, st);
+      if (st.i === 1) return r;
+      if (st.i === 2) {
+        if (!st.air && L.px < 18.4 && L.player.grounded && L.hz.some((h) => h.mobArrow && h.live && h.x - L.px > 0 && h.x - L.px < 3.0)) return 10;
+        if (!st.air && !L.player.grounded && L.px > 19.4 && L.px < 20.5 && L.py < 8.4) { k.left = 0; k.right = 0; st.ready = 1; st.air = L.t + 0.05; return 130; }
+        return r;
+      }
+      return r || ((L.px < 8.5 || L.py < 5) && mobThreat(L, L.player) ? 18 : false);
+    },
     // 33 Glass Floor
-    glass,
+    (L, k, st) => glass(L, k, st) || (mobThreat(L, L.player) ? 16 : false),
     // 34 Gravity Pinball: brake after each pad so you land short of the spikes, hop each strip
     (L, k, st) => {
       const g = L.player.grounded; k.right = 1;
-      if (!g && ((L.g < 0 && L.px > 6 && L.px < 10 && !st.a) || (L.g > 0 && L.px > 14 && L.px < 17.5 && !st.b) || (L.g < 0 && L.px > 22 && L.px < 25 && !st.c))) k.right = 0;
-      return J(st, 'a', g && L.g < 0 && L.px > 9.0) || J(st, 'b', g && L.g > 0 && L.px > 16.6) || J(st, 'c', g && L.g < 0 && L.px > 24.6);
+      if (!g && ((L.g < 0 && L.px > 6 && L.px < 10 && !st.a) || (L.g > 0 && L.px > 14 && L.px < 17.5 && !st.b) || (L.g < 0 && L.px > 22.5 && L.px < 25 && !st.c))) k.right = 0;
+      return J(st, 'a', g && L.g < 0 && L.px > 9.0) || J(st, 'b', g && L.g > 0 && L.px > 16.6) || J(st, 'c', g && L.g < 0 && L.px > 24.6) || (mobThreat(L, L.player, 1.8) ? 16 : false);
     },
-    // 35 Shrink Ray: tap-hop the two spikes while tiny, tap the last one at full size
+    // 35 Shrink Ray: tap-hop spikes & tunnel slime while tiny, stomp/dodge goblin & last spike at full size
     (L, k, st) => {
       const g = L.player.grounded, tiny = L.player.w < 0.5; k.right = 1;
-      return (J(st, 'a', g && tiny && L.px > 13.6) || J(st, 'b', g && tiny && L.px > 17.5) || J(st, 'c', g && !tiny && L.px > 26.3)) ? 10 : false;
+      if (!g && tiny && L.px > 16.4 && L.px < 18.6 && !st.b) k.right = 0;
+      if (!g && !tiny && L.px > 26.8 && L.px < 27.6 && !st.c) k.right = 0;
+      if (J(st, 'a', g && tiny && L.px > 12.6)) return 10;
+      if (J(st, 'b', g && tiny && L.px > 17.6)) return 10;
+      if (J(st, 'c', g && !tiny && L.px > 27.1)) return 32;
+      return (L.px < 16.5 || (L.px > 21 && L.px < 26.2)) && mobThreat(L, L.player, tiny ? 1.4 : 2.0) ? (tiny ? 8 : 18) : false;
     },
     // 36 Strobe Light
     (L, k, st) => {
       const g = L.player.grounded; beamWait(L, k, g);
+      const arrowHot = (L.mobs[2] && L.mobs[2].drawT > 0.2) || L.hz.some((h) => h.mobArrow && h.live);
+      if (g && L.px > 18.2 && L.px < 20.1 && arrowHot) { k.right = 0; return false; }
       if (!g && L.px > 19.4 && L.px < 21 && !st.c) k.right = 0;
-      return J(st, 'a', g && L.px > 7.9) || J(st, 'b', g && L.px > 16.0 && L.px < 17) || J(st, 'c', g && L.px > 20.2) || (J(st, 'd', g && L.px > 27.4) ? 10 : false);
+      return J(st, 'a', g && L.px > 7.9) || J(st, 'b', g && L.px > 16.0 && L.px < 17) || J(st, 'c', g && L.px > 20.1) || (J(st, 'd', g && L.px > 27.4) ? 10 : false) || (k.right && L.px < 18 && mobThreat(L, L.player) ? 18 : false);
     },
     // 37 Double Cross
-    doubleCross,
+    (L, k, st) => doubleCross(L, k, st) || (mobThreat(L, L.player) ? 18 : false),
     // 38 Sawtooth
-    sawtooth,
+    (L, k, st) => sawtooth(L, k, st) || ((L.py > 10 || L.px > 14.5 || L.py < 5) && mobThreat(L, L.player) ? 18 : false),
     // 39 Crumble Tower
-    tower,
+    (L, k, st) => tower(L, k, st) || (mobThreat(L, L.player, 1.6) ? 16 : false),
     // 40 The Mimic: one planner for all three phases (mimicBot, above)
     (L, k, st) => {
       const q = qteBot(L, k, st); if (q !== null) return q;
@@ -1245,7 +1286,7 @@ const run = ([onlyCourse, onlyLevel]) => {
     // 31 Swap Elevator: A waits near b1 until B boards lift, then holds b1; lift hits swapPlaces, etc.
     (L, A, B, st) => {
       const lift = L.blocks[3], d = L.doors[0];
-      const board = (P, nm) => { if (P.x < 12.1) P.go(1); else if (P.g && P.y > 14 && P.x < 14.2) { P.go(1); P.jumpOnce(nm); } else P.to(14.5); };
+      const board = (P, nm) => { if (P.x < 12.1) P.go(1); else if (P.g && P.y > 14 && P.x < 14.2) { P.go(1); P.jumpOnce(nm, 18); } else P.to(14.5); };
       if (!st.ph) {
         if (A.x > 11) st.sw = 1;
         if (!st.sw) {
@@ -1260,13 +1301,26 @@ const run = ([onlyCourse, onlyLevel]) => {
         return;
       }
       if (st.ph === 1) {
-        if (lift.y <= 14.3 && !st.r) { A.to(20.6); B.to(9.5); }
-        else { st.r = 1; A.to(20.6); board(B, 'b2'); if (B.g && Math.abs(B.p.y + B.p.h - lift.y) < 0.05) st.ph = 2; }
+        if (!L.mobs[2].dead) {
+          st.noMobA = true;
+          const ax = L.mobs[2].x + 0.42;
+          if (!st.sA) { if (A.to(ax - 2.6, 0.2) && A.g) st.sA = 1; }
+          else { A.to(ax); if (A.g && A.x > ax - 2.4) A.jump(26); }
+          B.to(9.5); return;
+        }
+        A.to(23.5);
+        if (A.p.done && lift.y > 14.3 && (L.t % 5) > 3.8) st.r = 1;
+        if (!st.r) B.to(9.5);
+        else { st.noMobB = B.x > 11.5; board(B, 'b2'); if (B.g && Math.abs(B.p.y + B.p.h - lift.y) < 0.05 && near(B, 14.5, 0.35) && Math.abs(B.p.vx) < 1) st.ph = 2; }
         return;
       }
       if (st.ph === 2) {
+        st.noMobB = B.x < 16.5;
         A.to(21.7);
-        if (lift.y < 7.2) { B.go(1); if (B.x > 16.5) B.jumpOnce('sp2'); } else B.to(14.5);
+        if (lift.y < 7.2) {
+          B.go(1);
+          if (B.x > 15.5 && B.g) B.jumpOnce('sp2', 60);
+        } else B.to(14.5);
         if (B.g && B.y < 7.2 && B.x > 21.0) st.ph = 3;
         return;
       }
@@ -1279,51 +1333,86 @@ const run = ([onlyCourse, onlyLevel]) => {
       if (!st.ph) {
         B.to(4);
         if (!m1.gone) { if (A.g && A.x > c.x - 1.4 && A.x < c.x) A.jumpOnce('ovc'); if (!m1.armed) A.go(1); else A.to(9.5); return; }
-        if (!m2.gone) { if (!m2.armed) A.go(1); else A.to(15.5); return; }
+        if (!L.mobs[1].dead) { const mx = L.mobs[1].x + 0.42; A.to(mx); if (A.g && Math.abs(A.x - mx) < 1.6) A.jump(22); return; }
+        if (!m2.gone) { st.noMobA = true; if (!m2.armed) A.go(1); else A.to(14.5); return; }
         st.ph = 1; return;
       }
       if (st.ph === 1) {
         A.to(19.5);
-        if (!b1.down || c.x < 21.5) { if (B.x < c.x) B.go(1); else B.to(c.x - 0.8); }
-        else if (B.x > c.x - 1.2) B.to(c.x - 1.4);
+        if (!b1.down || c.x < 22.2) { if (B.x < c.x) B.go(1); else B.to(c.x - 0.8); }
+        else if (B.x > c.x - 1.3) B.to(c.x - 1.5);
         else if (L.blocks[4].y < 5) st.ph = 2;
         return;
       }
-      for (const P of [A, B]) { P.go(1); if (P.x > c.x - 1.5 && P.x < c.x && P.g) P.jumpOnce('cr', 12); if (P.x > 23.1 && P.x < 24.4 && P.g) P.jumpOnce('sp'); }
+      st.noMobA = true; st.noMobB = true;
+      for (const P of [A, B]) {
+        const spk = 'sp' + P.p.idx, rd = 'rd' + P.p.idx;
+        if (!st[rd]) {
+          if (P.x > c.x - 1.4 && P.x < c.x && P.g) P.jumpOnce('cr', 18);
+          if (P.to(23.8, 0.15) && P.g && Math.abs(P.p.vx) < 0.5) st[rd] = 1;
+        } else {
+          P.go(1);
+          if (P.x > 23.95 && P.g) { st[spk] = 1; P.jumpOnce('sp', 28); }
+        }
+      }
     },
-    // 33 Headstack Hotel: boost to tier 1 (latch b1) -> A climbs -> boost to tier 2 (latch b2) -> handle invert
+    // 33 Headstack Hotel: stomp bottom slime, boost to tier 1 (latch b1) -> A climbs -> boost to tier 2 (latch b2) -> stomp archer & handle invert
     (L, A, B, st) => {
       const inv = L.invert ? -1 : 1, s1 = L.blocks[3], s2 = L.blocks[4];
       const move = (P, dir) => P.go(dir * inv);
       const goTo = (P, x) => { const dx = x - P.x; if (Math.abs(dx) < 0.15) { P.go(0); return true; } move(P, Math.sign(dx)); return false; };
+      if (!L.mobs[0].dead) { B.to(3); const mx = L.mobs[0].x + 0.45; A.to(mx); if (A.g && Math.abs(A.x - mx) < 1.6) A.jump(24); return; }
       if (!st.ph) { A.to(9.4); if (near(A, 9.4) && A.g) { B.go(1); if (B.x > 7.8) B.jumpOnce('h1'); if (B.p.onP) st.ph = 1; } else B.to(7.6); return; }
       if (st.ph === 1) { B.go(1); B.jumpOnce('u1'); if (B.y < 11.2 && B.g && B.x > 10.5) st.ph = 2; return; }
       if (st.ph === 2) { B.to(13.7); if (A.y > 11.2) { if (!st.r1) { A.to(5.0); if (near(A, 5.0, 0.3)) st.r1 = 1; } else if (L.buttons[0].latched && s1.x >= 6.9) { A.go(1); if (A.x > 4.9 && A.g) A.jumpOnce('s1'); if (A.y < 12.6 && A.g && A.x > 7) A.jumpOnce('t1'); } } else if (A.g && A.x > 10.5) st.ph = 3; else A.go(1); return; }
       if (st.ph === 3) { A.to(17.4); if (near(A, 17.4) && A.g) { B.go(1); if (B.x > 15.8) B.jumpOnce('h2'); if (B.p.onP) st.ph = 4; } else B.to(15.6); return; }
-      if (st.ph === 4) { B.go(1); B.jumpOnce('u2'); if (B.y < 7.4 && B.g && B.x > 18.5) st.ph = 5; return; }
+      if (st.ph === 4) { B.go(1); B.jumpOnce('u2', 24); if (B.y < 7.4 && B.g && B.x > 18.5) st.ph = 5; return; }
       if (st.ph === 5) {
-        goTo(B, 21.7);
-        if (A.y > 7.4) { if (!st.r2) { A.to(13.0); if (near(A, 13.0, 0.3)) st.r2 = 1; } else if (L.buttons[1].latched && s2.x >= 14.9) { A.go(1); if (A.x > 12.9 && A.g) A.jumpOnce('s2'); if (A.y < 8.8 && A.g && A.x > 15) A.jumpOnce('t2'); } }
+        st.noMobB = true;
+        const g3 = L.mobs[2], a3 = L.mobs[3];
+        const arrowHot = (a3 && !a3.dead && a3.drawT > 0.2) || L.hz.some((h) => h.mobArrow && h.live && h.x > 18);
+        if (!L.buttons[1].latched) {
+          if (B.x < 21.0 && arrowHot && B.g) B.go(0);
+          else goTo(B, 21.7);
+          if (B.g && ((!g3.dead && Math.abs(B.x - (g3.x + 0.42)) < 1.8) || L.hz.some((h) => h.mobArrow && h.live && h.x - B.x > 0.3 && h.x - B.x < 3.4))) B.jump(55);
+        } else {
+          goTo(B, 22.0);
+          if (B.g && L.hz.some((h) => h.mobArrow && h.live && h.x - B.x > 0.3 && h.x - B.x < 3.4 && Math.abs(h.y - B.y) < 0.9)) B.jump(55);
+        }
+        const safeClimb = a3 && !a3.dead && !a3.drawT && a3.fireT > 0.25 && !L.hz.some((h) => h.mobArrow && h.live && h.x > 16);
+        if (A.y > 7.4) { if (!st.r2) { A.to(13.0); if (near(A, 13.0, 0.3)) st.r2 = 1; } else if (L.buttons[1].latched && s2.x >= 14.9) { if (A.y < 8.8 && A.g && A.x > 15 && !safeClimb) A.to(16.0); else A.go(1); if (A.x > 12.9 && A.g) A.jumpOnce('s2'); if (safeClimb && A.y < 8.8 && A.g && A.x > 15) A.jumpOnce('t2'); } }
         else if (A.g && A.x > 18.5) st.ph = 6; else move(A, 1);
         return;
       }
-      for (const P of [A, B]) { move(P, 1); if (P.x > 23.6 && P.x < 25 && P.g) P.jumpOnce('sp', 12); }
-    },
-    // 34 Lag Swap: jump early for 0.16s lag over each pit and pop spike
-    (L, A, B, st) => {
+      st.noMobA = true; st.noMobB = true;
       for (const P of [A, B]) {
-        P.go(1);
-        for (const [x, n] of [[3.8, 'p1'], [10.9, 's1'], [16.1, 'p2'], [23.5, 's2']]) if (P.x > x) P.jumpOnce(n);
+        if (P.x < 23.8 && P.g && L.hz.some((h) => h.mobArrow && h.live && h.x - P.x > 0.3 && h.x - P.x < 3.4 && Math.abs(h.y - P.y) < 0.9)) P.jump(55);
+        goTo(P, 29.5);
+        if (P.x > 23.6 && P.x < 25 && P.g) P.jumpOnce('sp', 30);
+      }
+    },
+    // 34 Lag Swap: jump early for 0.16s lag over each pit, mob, and pop spike
+    (L, A, B, st) => {
+      const arc = L.mobs[3];
+      const arrowHot = (arc && arc.drawT > 0.25) || L.hz.some((h) => h.mobArrow && h.live && h.x > 16);
+      for (const P of [A, B]) {
+        if (!P.g && ((P.x > 14.6 && P.x < 17.5) || (P.x > 22.8 && P.x < 24.8))) P.go(-1);
+        else if (P.g && P.x > 15.0 && P.x < 16.0 && arrowHot) P.go(0);
+        else P.go(1);
+        if (P.x > 3.8) P.jumpOnce('p1');
+        if (P.x > 9.2 && P.x < 12.6) P.jump(30);
+        if (P.x > 15.8 && P.g && !arrowHot) P.jumpOnce('p2', 60);
+        if (P.x > 23.4 && P.g) P.jumpOnce('s2', 60);
       }
     },
     // 35 Split Lanes II: B holds b1 for A; A times laser, latches b2 for B, drops down; both jump spike
     (L, A, B, st) => {
       const las = L.lasers[0], g1 = L.blocks[3], g2 = L.blocks[4];
-      if (!st.ph) { B.to(9.7); if (g1.y < 0.2) A.to(15.7); else A.to(11); if (L.buttons[1].latched && near(A, 15.7)) st.ph = 1; return; }
+      if (!st.ph) { B.to(9.7); if (g1.y < 0.2) { A.to(15.7); if (A.x > 12.0 && A.x < 13.5 && A.g) A.jumpOnce('gb', 24); } else A.to(11); if (L.buttons[1].latched && near(A, 15.7)) st.ph = 1; return; }
       if (st.ph === 1) {
         if (A.y < 10) { if (A.x > 18.2 && A.x < 19.8 && off(las, L) < 0.45) A.go(0); else A.go(1); }
-        else A.go(1);
-        if (g2.y > 14.5) B.go(1); else B.to(14.5);
+        else A.to(29.8);
+        if (g2.y > 14.5) B.to(29.8); else B.to(14.5);
         for (const P of [A, B]) if (P.y > 10 && P.x > 25.6 && P.g) P.jumpOnce('sp', 10);
       }
     },
@@ -1362,8 +1451,11 @@ const run = ([onlyCourse, onlyLevel]) => {
     // 38 Fakeout Plaza: latch b1 & b2 (jumping fake door f1), climb ladder at x=8.5, enter center door upstairs
     (L, A, B, st) => {
       if (!st.ph) {
-        A.to(4.7); B.to(24.7);
-        if (B.x > 12.0 && B.x < 13.5 && B.g) B.jumpOnce('f1r');
+        A.to(4.7);
+        if (!L.mobs[0].dead) { const mx = L.mobs[0].x + 0.45; B.to(mx); if (B.g && Math.abs(B.x - mx) < 1.6) B.jump(16); return; }
+        if (!st.pos) { B.to(11.8); if (near(B, 11.8, 0.25) && B.g) st.pos = 1; return; }
+        B.to(24.7);
+        if (B.x > 12.0 && B.x < 13.5 && B.g) B.jumpOnce('f1r', 60);
         if (B.x > 17.5 && B.x < 19.0 && B.g) B.jumpOnce('spr');
         if (L.buttons[0].latched && L.buttons[1].latched) st.ph = 1;
         return;
@@ -1380,7 +1472,8 @@ const run = ([onlyCourse, onlyLevel]) => {
     },
     // 39 Twin Saws: jump first saw, A holds b1 -> B crosses & latches b2 -> A joins -> jump second saw & spike
     (L, A, B, st) => {
-      const gate = L.blocks[2];
+      const gate = L.blocks[2], arc = L.mobs.find((m) => m.kind === 'archer');
+      const arrowHot = (arc && arc.drawT > 0.25) || L.hz.some((h) => h.mobArrow && h.live && h.x > 17);
       for (const P of [A, B]) {
         if (P.x < 12.5) { P.go(1); if (P.x > 7.5 && P.g) P.jumpOnce('s1'); }
       }
@@ -1391,8 +1484,12 @@ const run = ([onlyCourse, onlyLevel]) => {
         return;
       }
       for (const P of [A, B]) {
-        if (P.x < 19.2 && gate.y < 0) P.go(1);
-        else if (P.x >= 19.0) { P.go(1); if (P.x < 20.5 && P.g) P.jumpOnce('s2'); if (P.x > 25.0 && P.g) P.jumpOnce('sp', 10); }
+        if (P.x > 30.4) P.go(-1);
+        else if (P.x < 18.2 && gate.y < 0) P.go(1);
+        else if (P.x >= 18.0) {
+          if (P.x < 18.8 && P.g && arrowHot) P.go(0);
+          else { P.go(1); if (P.x > 19.0 && P.x < 20.3 && P.g) P.jumpOnce('s2'); if (P.x > 25.0 && P.g) P.jumpOnce('sp', 16); }
+        }
       }
     },
     // 40 Co-op Finale: boost B onto shelf, bait mimic, drop crate onto b1, ride lift, wait laser, jump spike
@@ -1820,20 +1917,28 @@ const run = ([onlyCourse, onlyLevel]) => {
       const cs = [L.blocks[2], L.blocks[3], L.blocks[4], L.blocks[5]];
       const nxt = cs.find((c) => c.x + c.w > Math.min(A.x, B.x));
       if (nxt && Math.max(A.x, B.x) > nxt.x - 1.3 && Math.min(A.x, B.x) < nxt.x + nxt.w && nxt.y > 7.5) { A.go(0); B.go(0); return; }
-      pair(A, B, (P) => { P.go(1); if (P.x > 25.5 && P.g) P.jumpOnce('sp', 10); });
+      pair(A, B, (P) => { P.go(1); if (P.x > 25.8 && P.g) P.jumpOnce('sp', 12); });
     },
-    // 32 Double Invert: handle L.invert while jumping pits and spikes synchronously
+    // 32 Double Invert: handle L.invert while jumping pits, mobs, arrows, and spikes synchronously
     (L, A, B, st) => {
       const inv = L.invert ? -1 : 1;
       if (!st.al) { A.to(3.5, 0.03); B.to(3.5, 0.03); if (near(A, 3.5, 0.05) && near(B, 3.5, 0.05)) st.al = 1; return; }
-      pair(A, B, (P) => P.go(inv));
       const lead = Math.max(A.x, B.x);
-      for (const [x, n, h] of [[5.5, 'p1', 60], [10.8, 's1', 18], [15.5, 'p2', 60], [20.8, 's2', 18], [25.5, 'p3', 60]]) {
+      st.noMob = lead > 17.5 && lead < 25;
+      const arc = L.mobs[2];
+      const arrowHot = (arc && !arc.dead && arc.drawT > 0.2) || L.hz.some((h) => h.mobArrow && h.live && h.x > 19.5);
+      if (lead > 19.5 && lead < 21.6 && arrowHot) { A.go(A.x > 20.2 ? -inv : 0); B.go(B.x > 20.2 ? -inv : 0); return; }
+      pair(A, B, (P) => { if (!P.g && !st.s2 && P.x > 20.0 && P.x < 21.4) P.go(-inv); else P.go(inv); });
+      for (const [x, n, h] of [[5.5, 'p1', 60], [10.8, 's1', 18], [15.5, 'p2', 36], [25.5, 'p3', 60]]) {
         if (lead > x && A.g && B.g) { A.jumpOnce(n, h); B.jumpOnce(n, h); }
       }
+      for (const P of [A, B]) if (P.x > 20.5 && P.g) { st.s2 = 1; P.jumpOnce('s2', 32); }
     },
-    // 33 Head Haul: boost B to ledge 1, haul A, boost B to ledge 2, haul A, jump fake & pop spike to door
+    // 33 Head Haul: stomp slime, boost B to ledge 1, haul A, boost B to ledge 2, haul A, jump fake & pop spike to door
     (L, A, B, st) => {
+      const arc = L.mobs.find((m) => m.kind === 'archer');
+      const arrowHot = (arc && !arc.dead && arc.drawT > 0.3) || L.hz.some((h) => h.mobArrow && h.live && h.x > 18);
+      if (!L.mobs[0].dead) { const mx = L.mobs[0].x + 0.45; A.to(mx); B.to(mx); if (A.g && B.g && Math.abs(Math.max(A.x, B.x) - mx) < 1.8) { A.jump(22); B.jump(22); } return; }
       if (!st.ph) { A.to(9.4); if (near(A, 9.4) && A.g) { B.go(1); if (B.x > 7.8) B.jumpOnce('h1'); if (B.p.onP) st.ph = 1; } else B.to(7.6); return; }
       if (st.ph === 1) { B.go(1); B.jumpOnce('u1'); if (B.y < 11.2 && B.g && B.x > 10.5) st.ph = 2; return; }
       if (st.ph === 2) {
@@ -1841,27 +1946,43 @@ const run = ([onlyCourse, onlyLevel]) => {
         if (!A.g && A.p.hang > 0 && !(L.t < st.cool)) { A.jump(); st.cool = L.t + 0.3; }
         if (A.y < 11.2 && A.g && A.x > 10.5) st.ph = 3; return;
       }
-      if (st.ph === 3) { A.to(17.4); if (near(A, 17.4) && A.g) { B.go(1); if (B.x > 15.8) B.jumpOnce('h2'); if (B.p.onP) st.ph = 4; } else B.to(15.6); return; }
-      if (st.ph === 4) { B.go(1); B.jumpOnce('u2'); if (B.y < 7.4 && B.g && B.x > 18.5) st.ph = 5; return; }
+      if (st.ph === 3) {
+        A.to(17.4);
+        if (near(A, 17.4) && A.g) { B.go(1); if (B.x > 15.8) B.jumpOnce('h2'); if (B.p.onP) st.ph = 4; } else B.to(15.6);
+        return;
+      }
+      if (st.ph === 4) { B.go(1); B.jumpOnce('u2', 24); if (B.y < 7.4 && B.g && B.x > 18.5) st.ph = 5; return; }
       if (st.ph === 5) {
-        B.to(21.2); if (A.y > 7.4) A.go(1); else A.to(18.8);
-        if (!A.g && A.p.hang > 0 && !(L.t < st.cool)) { A.jump(); st.cool = L.t + 0.3; }
+        st.noMob = true;
+        const safeA = arc && !arc.drawT && !L.hz.some((h) => h.mobArrow && h.live && h.x > 18);
+        B.to(safeA ? 21.2 : 19.0); if (A.y > 7.4) A.go(1); else A.to(18.8);
+        if (B.g && L.hz.some((h) => h.mobArrow && h.live && h.x - B.x > 0 && h.x - B.x < 3.0)) { B.jump(45); if (A.g) A.jump(16); }
+        if (safeA && !A.g && A.p.hang > 0 && !(L.t < st.cool)) { A.jump(); st.cool = L.t + 0.3; }
         if (A.y < 7.4 && A.g && A.x > 18.5) st.ph = 6; return;
       }
-      pair(A, B, (P) => { P.go(1); if (P.x > 21.4 && P.x < 22.8 && P.g) P.jumpOnce('fk', 14); if (P.x > 25.0 && P.g) P.jumpOnce('sp', 10); });
+      st.noMob = true;
+      for (const P of [A, B]) if (P.g && L.hz.some((h) => h.mobArrow && h.live && h.x - P.x > 0 && h.x - P.x < 3.5)) P.jump(40);
+      if (arrowHot && Math.max(A.x, B.x) < 21.5) { A.go(0); B.go(0); return; }
+      pair(A, B, (P) => { P.go(1); if (P.x > 21.4 && P.x < 22.8 && P.g) P.jumpOnce('fk', 14); if (P.x > 25.0 && P.g) P.jumpOnce('sp', 14); });
     },
-    // 34 Glass Chain: jump onto hidden glass steps aligned, then jump end spike
+    // 34 Glass Chain: jump onto hidden glass steps aligned, pause on step 2 for arrow, jump end spike
     (L, A, B, st) => {
       if (!st.al) { A.to(4.2, 0.08); B.to(4.2, 0.08); if (near(A, 4.2, 0.1) && near(B, 4.2, 0.1)) st.al = 1; return; }
-      pair(A, B, (P) => P.go(1));
       const lead = Math.max(A.x, B.x);
-      for (const [x, n, h] of [[4.8, 'g1', 60], [9.5, 'g2', 60], [15.0, 'g3', 24], [20.5, 'g4', 24], [25.6, 'sp', 10]]) {
+      if (lead > 13.6 && lead < 15.2 && A.g && B.g && !st.w2) {
+        if (!st.w2t) st.w2t = L.t + 0.9;
+        if (L.t < st.w2t) { A.go(0); B.go(0); return; }
+        st.w2 = 1;
+      }
+      pair(A, B, (P) => P.go(1));
+      for (const [x, n, h] of [[4.8, 'g1', 60], [9.5, 'g2', 60], [15.0, 'g3', 24], [20.5, 'g4', 24]]) {
         if (lead > x && A.g && B.g) { A.jumpOnce(n, h); B.jumpOnce(n, h); }
       }
+      for (const P of [A, B]) if (P.x > 25.5 && P.g) P.jumpOnce('sp', 24);
     },
     // 35 Gravity Zigzag: align, flip up -> jump ceiling spike -> pad down -> jump floor spike -> flip up -> ceiling spike
     (L, A, B, st) => {
-      if (!st.al) { A.to(4, 0.08); B.to(4, 0.08); if (near(A, 4, 0.1) && near(B, 4, 0.1)) st.al = 1; return; }
+      if (!st.al) { A.to(4, 0.08); B.to(4, 0.08); if (near(A, 4, 0.1) && near(B, 4, 0.1) && L.t > 0.8) st.al = 1; return; }
       if (L.g < 0 && (!A.g || !B.g) && Math.max(A.x, B.x) < 8.5) { A.go(0); B.go(0); return; }
       if (L.g > 0 && (!A.g || !B.g) && Math.min(A.x, B.x) > 15.5 && Math.max(A.x, B.x) < 18.2) { A.go(0); B.go(0); return; }
       if (L.g < 0 && (!A.g || !B.g) && Math.min(A.x, B.x) > 23.0 && Math.max(A.x, B.x) < 25.0) { A.go(0); B.go(0); return; }
@@ -1872,32 +1993,47 @@ const run = ([onlyCourse, onlyLevel]) => {
         if (L.g < 0 && P.g && P.x > 25.0) P.jumpOnce('c2');
       });
     },
-    // 36 Saw Sandwich II: align, jump onto perch (13.5..18.5, y=12.2), wait for saws to pass, drop & jump spike
+    // 36 Saw Sandwich II: align, jump onto perch (13.5..18.5, y=12.2), stomp goblin, wait for saws, drop & jump spike
     (L, A, B, st) => {
-      if (!st.al) { A.to(4, 0.08); B.to(4, 0.08); if (near(A, 4, 0.1) && near(B, 4, 0.1)) st.al = 1; return; }
+      if (!st.al) { A.to(4, 0.08); B.to(4, 0.08); if (near(A, 4, 0.1) && near(B, 4, 0.1) && L.t > 0.9) st.al = 1; return; }
       if (!st.ph) {
-        pair(A, B, (P) => { P.go(1); if (P.x > 11.4 && P.g) P.jumpOnce('up'); });
+        pair(A, B, (P) => { if (P.y < 12.2 && P.x > 14.2) P.to(15.2); else { P.go(1); if (P.x > 11.4 && P.g) P.jumpOnce('up'); } });
         if (A.y < 12.2 && B.y < 12.2 && A.g && B.g) st.ph = 1; return;
       }
-      if (st.ph === 1) { A.to(16); B.to(16); if (L.saws[0].x > 33 && L.saws[1].x < 12) st.ph = 2; return; }
-      pair(A, B, (P) => { P.go(1); if (P.y > 13 && P.x > 23.6 && P.g) P.jumpOnce('sp'); });
+      if (st.ph === 1) {
+        st.noMob = true;
+        A.to(14.6); B.to(14.6);
+        if (L.hz.some((h) => h.mobArrow && h.live && h.x > 14.5 && h.x < 19.0 && Math.abs(h.y - A.y) < 0.9) && A.g && B.g) { A.jump(40); B.jump(40); }
+        if (L.saws[0].x > 33 && L.saws[1].x < 12 && !L.mobs[2].drawT && !L.hz.some((h) => h.mobArrow && h.live && h.x > 14.5)) st.ph = 2; return;
+      }
+      st.noMob = Math.max(A.x, B.x) > 19;
+      if (Math.max(A.x, B.x) > 22.0 && !st.al2) {
+        A.to(23.0, 0.1); B.to(23.0, 0.1);
+        if (near(A, 23.0, 0.25) && near(B, 23.0, 0.25) && A.g && B.g) st.al2 = 1;
+        return;
+      }
+      pair(A, B, (P) => P.go(1));
+      if (Math.max(A.x, B.x) > 24.2 && A.y > 13 && B.y > 13 && A.g && B.g) { A.jumpOnce('sp', 42); B.jumpOnce('sp', 42); }
     },
-    // 37 Lag Tether: align slightly offset so B doesn't land on A's head, queue full jumps 1.44 tiles early
+    // 37 Lag Tether: align slightly offset so B doesn't land on A's head, pause briefly before c2 for arrow
     (L, A, B, st) => {
-      if (!st.al) { A.to(3.0, 0.08); B.to(3.8, 0.08); if (near(A, 3.0, 0.1) && near(B, 3.8, 0.1)) st.al = 1; return; }
+      if (!st.al) { A.to(3.0, 0.08); B.to(3.8, 0.08); if (near(A, 3.0, 0.1) && near(B, 3.8, 0.1) && L.t > 1.1) st.al = 1; return; }
+      st.noMob = Math.max(A.x, B.x) > 25.8;
       pair(A, B, (P) => {
-        P.go(1);
-        for (const [x, n] of [[5.3, 'c1'], [12.8, 's1'], [18.3, 'c2'], [25.8, 's2']]) if (P.x > x) P.jumpOnce(n);
+        if (!P.g && P.x > 25.4 && P.x < 27.0) P.go(-1); else P.go(1);
+        for (const [x, n, h] of [[5.3, 'c1', 60], [12.8, 's1', 60], [18.3, 'c2', 60], [26.8, 's2', 45]]) if (P.x > x && (n !== 's2' || P.g)) P.jumpOnce(n, h);
       });
     },
-    // 38 Flip Chase: align, sprint across islands over chasing saw, jump pop spike
+    // 38 Flip Chase: align, sprint across islands over chasing saw, jump goblin + pop spike
     (L, A, B, st) => {
       if (!st.al) { A.to(4, 0.08); B.to(4, 0.08); if (near(A, 4, 0.1) && near(B, 4, 0.1)) st.al = 1; return; }
-      pair(A, B, (P) => P.go(1));
       const lead = Math.max(A.x, B.x);
-      for (const [x, n, h] of [[8.0, 'p1', 60], [16.0, 'p2', 60], [20.6, 's1', 8], [24.0, 'p3', 60]]) {
+      st.noMob = lead > 18.2 && lead < 23;
+      pair(A, B, (P) => P.go(1));
+      for (const [x, n, h] of [[8.0, 'p1', 60], [15.8, 'p2', 34], [24.0, 'p3', 60]]) {
         if (lead > x && A.g && B.g) { A.jumpOnce(n, h); B.jumpOnce(n, h); }
       }
+      for (const P of [A, B]) if (P.x > 20.5 && P.g) P.jumpOnce('s1', 10);
     },
     // 39 Rising Tether: align, zigzag 3 tiers over spikes, wait laser on tier 3, jump end spike
     (L, A, B, st) => {
@@ -1907,7 +2043,13 @@ const run = ([onlyCourse, onlyLevel]) => {
         if (A.y < 13 && B.y < 13 && A.g && B.g) st.ph = 1; return;
       }
       if (st.ph === 1) {
-        pair(A, B, (P) => { P.go(-1); if (P.y > 11.5 && P.x < 28.5 && P.g) P.jumpOnce('t2'); if (P.y < 10 && P.x < 18.0 && P.g) P.jumpOnce('s2'); if (P.y < 10 && P.x < 4.8 && P.g) P.jumpOnce('st2'); });
+        st.noMob = A.y < 10 && Math.min(A.x, B.x) < 19.5 && Math.max(A.x, B.x) > 15.5;
+        pair(A, B, (P) => {
+          if (P.y < 10 && !P.g && !st.s2 && P.x < 21.0 && P.x > 19.6) P.go(1); else P.go(-1);
+          if (P.y > 11.5 && P.x < 28.5 && P.g) P.jumpOnce('t2');
+          if (P.y < 10 && P.x < 4.8 && P.g) P.jumpOnce('st2');
+        });
+        if (A.y < 10 && B.y < 10 && Math.min(A.x, B.x) < 19.1 && A.g && B.g) { st.s2 = 1; A.jumpOnce('s2'); B.jumpOnce('s2'); }
         if (A.y < 7.5 && B.y < 7.5 && A.g && B.g) st.ph = 2; return;
       }
       const las = L.lasers[1];
@@ -1951,7 +2093,7 @@ const run = ([onlyCourse, onlyLevel]) => {
       // a boss is played like a player would: lose a run (5 lives), and go again from phase 1 (a new seed), up to 12 runs
       // (the Warden wins about 1 run in 4: 8 runs would fail about 1 start in 10)
       if (L.over && L.bosses.length && ++deaths < 12) { R.game.restart(); st = {}; continue; }
-      if (L.over) return `DEAD at px=${L.px.toFixed(2)} py=${L.py.toFixed(2)}`;
+      if (L.over) return `DEAD (${L.cause}) at px=${L.px.toFixed(2)} py=${L.py.toFixed(2)}`;
       if (L.won) return `won t=${L.t.toFixed(2)}${deaths ? ` after ${deaths} lost runs` : ''}`;
       k.left = 0; k.right = 0;
       const j = SINGLE[i](L, k, st);
@@ -1986,7 +2128,15 @@ const run = ([onlyCourse, onlyLevel]) => {
       if (L.over) { const d = L.victim; return `DEAD (P${d.idx + 1}, ${L.cause}) at x=${(d.x + 0.4).toFixed(2)} y=${(d.y + 0.45).toFixed(2)} ph=${st.ph}`; }
       if (L.won) return `won t=${L.t.toFixed(2)}`;
       for (const c of R.ctl) { c.left = false; c.right = false; }
+      st.noMob = false; st.noMobA = false; st.noMobB = false;
       pol(L, actors[0], actors[1], st);
+      if (L.mobs.length && !L.jumpDelay && !st.noMob) {
+        if (L.chained) { if (actors.some((P) => mobThreat(L, P.p))) for (const P of actors) if (P.g) P.jump(24); }
+        else {
+          if (!st.noMobA && mobThreat(L, actors[0].p)) actors[0].jump(24);
+          if (!st.noMobB && mobThreat(L, actors[1].p)) actors[1].jump(24);
+        }
+      }
       for (let k = 0; k < 2; k++) { R.ctl[k].jump = hold[k] > 0; if (hold[k] > 0) hold[k]--; }
       L.step(R.STEP);
     }
@@ -2220,6 +2370,25 @@ const run = ([onlyCourse, onlyLevel]) => {
       chk('knights', L.kind === 'fakeFloor', `fake floor death read as ${L.kind}`);
       R.load(0, 'single'); L = R.game.level; L.kill();
       chk('knights', L.kind === 'restart' && /R|self|over/.test(R.game.message.text), 'restart message wrong');
+      // mobs: stomp kills & bounces, side contact kills with mob kind, archer fires arrows, and area3 cutscene renders
+      { R.load(0, 'single'); const Lm = R.game.level, pm = Lm.player;
+        const sl = Lm.mob('slime', 10, 15, { speed: 0, hop: 0 });
+        pm.x = 10.05; pm.y = sl.y - pm.h - 0.15; pm.vx = 0; pm.vy = 6; pm.grounded = false;
+        for (let f = 0; f < 10 && !sl.dead; f++) Lm.step(R.STEP);
+        chk('mobs', sl.dead && !Lm.over && pm.vy < 0, `stomp failed (dead=${sl.dead}, over=${Lm.over}, vy=${pm.vy})`);
+        const gb = Lm.mob('goblin', 14, 15, { speed: 0 });
+        pm.x = gb.x - pm.w + 0.2; pm.y = 15 - pm.h; pm.vx = 0; pm.vy = 0; pm.grounded = true;
+        Lm.checkContacts(pm);
+        chk('mobs', Lm.over && Lm.kind === 'goblin', `goblin side hit read as ${Lm.kind}`);
+        R.load(0, 'single'); const La = R.game.level, pa = La.player;
+        const ar = La.mob('archer', 14, 15, { dir: -1, fireRate: 0.2, drawTime: 0.2, arrowSpeed: 18, aggro: 16 });
+        ar.fireT = 0.01; pa.x = 6; pa.y = 15 - pa.h;
+        for (let f = 0; f < 180 && !La.over; f++) La.step(R.STEP);
+        chk('mobs', La.over && La.kind === 'goblinArrow', `archer arrow hit read as ${La.kind}`);
+        R.playCut('area3', () => {});
+        chk('cutscene', G.state === 'cutscene' && !!G.cut && G.cut.s.id === 'area3', 'area3 cutscene did not start');
+        for (const ct of [1.5, 4.5, 6.2, 8.0, 10.0]) { G.cut.t = ct; R.draw(); }
+        R.key('Escape'); }
     } catch (e) { bad.push(`knights: threw ${e.message}`); }
   }
   const s0 = JSON.parse(snap); R.save.deaths = s0[0]; R.save.levelDeaths = s0[1]; R.save.shame = s0[2];   // kill() above counted deaths

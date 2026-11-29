@@ -6,6 +6,7 @@ import { C, P, SKINS, STRIKES, TILE, VH, VW } from './constants';
 import { type Gfx, PX } from './gfx';
 import { LEVELS } from './helpers';
 import { GUIDE_GRACE, type Level, type Obj } from './level';
+import { drawMobs } from './mobs';
 import { dkey } from './save';
 import { buildWorldVerts } from './sim/bridge';
 import type { AdminState, Door, Player, SaveData, Saw } from './types';
@@ -545,6 +546,7 @@ export function drawLevel(L: Level): void {
   if (L.view.flip) { G.translate(0, VH); G.scale(1, -1); }
   layer(0); // the wall, decor, flags, portals, spikes, ladders, blocks, pads, buttons, saws
   for (const b of L.bosses) drawBoss(b, L, t);
+  if (L.mobs.length || L.hz.some((h) => h.mobArrow)) drawMobs(L, D);
   layer(1); // lasers
   // level text sits above blocks with a dark outline so gates/ceilings never cut it off
   for (const tx of L.texts) text(tx.str, tx.x * TILE, tx.y * TILE, 18, AREAS[n].text, 'left', null, '#0a080c');

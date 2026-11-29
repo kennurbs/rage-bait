@@ -25,13 +25,17 @@ export const DEATH: Record<string, string[]> = {
   restart: ['pressed R. respect.', 'self-destruct. clean.', 'starting over. wise.'],
   chainFell: ['you both went down. together.', 'til death do you part. so, now.', 'chained to dead weight.'],
   chainDropped: ['{o} could not hold you.', '{o} let you dangle. then drop.'],
+  slime: ['dissolved by a slime. jump on its head.', 'the slime won. you are supposed to step on it.', 'hugged a green blob. bold strategy.'],
+  goblin: ['stabbed by a goblin. stomp, do not hug.', 'a goblin got you. jump on its head next time.', 'outplayed by a three-foot goblin.'],
+  archer: ['ran straight into the goblin archer.', 'stomp the archer, do not kiss the bow.'],
+  goblinArrow: ['shot by a goblin archer. the red line was a hint.', 'arrow to the helmet. dodge or stomp the archer.', 'goblin archery: surprisingly accurate.'],
 };
 // what the streak line calls each killer, when the same thing gets you 3+ times in a row
 export const KILLER: Record<string, string> = {
   spikes: 'spikes', ceiling: 'ceiling spikes', popped: 'hidden spikes', saw: 'saw', sawMoving: 'saw', sawBuried: 'saw',
   laser: 'laser', laserOn: 'laser', fell: 'pit', fellUp: 'sky', fakeFloor: 'fake floor', crumble: 'falling floor',
   crushFall: 'falling block', crushGate: 'gate', crusher: 'crusher', crushCrate: 'crate', crushed: 'walls', mimic: 'mimic', pickup: 'fake heart', redLight: 'red light',
-  chainFell: 'chain', chainDropped: 'chain',
+  chainFell: 'chain', chainDropped: 'chain', slime: 'slime', goblin: 'goblin', archer: 'goblin archer', goblinArrow: 'goblin arrow',
 };
 export const MOCK_LINES = [
   '{l} died {n} times. {w} did the work.', '{w} carried. {l} was luggage.', '{l}: {n} deaths. legendary.',

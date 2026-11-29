@@ -246,9 +246,37 @@ export const Cutscenes = (() => {
   const LABELS = {
     saws: 'SAWS', crusher: 'CRUSHERS', gravity: 'GRAVITY FLIPS', crumble: 'CRUMBLING FLOORS',
     leap: 'LEAPS OF FAITH', redlight: 'RED LIGHT, GREEN LIGHT', elevator: 'ELEVATORS', spikes: 'HIDDEN SPIKES',
-    lasers: 'LASERS', glass: 'GLASS FLOORS', ladder: 'FAKE LADDERS', shrink: 'SHRINK RAYS',
+    lasers: 'LASERS', slimes: 'SLIMES', goblins: 'GOBLINS & ARCHERS', glass: 'GLASS FLOORS', ladder: 'FAKE LADDERS', shrink: 'SHRINK RAYS',
   };
-  const STATIONS = [null, ['saws', 'crusher', 'gravity', 'crumble'], ['leap', 'redlight', 'elevator', 'spikes'], ['lasers', 'glass', 'ladder', 'shrink']];
+  const STATIONS = [null, ['saws', 'crusher', 'gravity', 'crumble'], ['leap', 'redlight', 'elevator', 'spikes'], ['lasers', 'slimes', 'goblins', 'glass', 'shrink']];
+  function slimeVoxel() {
+    const g = new THREE.Group(), b = builder(41);
+    const vb = (x, y, z, w, h, d, c) => b.box((x - 7) * V, y * V, (z - 5) * V, w * V, h * V, d * V, c, 0.03);
+    vb(0, 0, 0, 14, 3, 10, '#247a38'); vb(1, 3, 1, 12, 5, 8, '#4ed65c'); vb(3, 8, 2, 8, 2, 6, '#4ed65c');
+    vb(3, 6, 8.2, 3, 2, 1, '#a8ff8a');
+    for (const ex of [3, 9]) vb(ex, 4, 9.2, 2, 2, 0.8, '#0c080c');
+    g.add(b.mesh());
+    return g;
+  }
+  function goblinVoxel(archer = false) {
+    const g = new THREE.Group(), body = new THREE.Group(), b = builder(archer ? 43 : 42), o = '#0c080c';
+    const vb = (x, y, z, w, h, d, c) => b.box((x - 6) * V, y * V, (z - 4) * V, w * V, h * V, d * V, c, 0.03);
+    vb(1, 1, 1, 10, 6, 6, archer ? '#5a2228' : '#5a3820'); vb(1, 3, 1, 10, 1, 6.2, '#2a180c');
+    vb(1, 7, 1, 10, 5, 6, '#4f8a2a'); vb(2, 9, 1.5, 8, 3, 5.5, '#6cb82a');
+    vb(-2, 9, 3, 3, 2, 2, '#6cb82a'); vb(11, 9, 3, 3, 2, 2, '#6cb82a'); // pointed ears
+    for (const ex of [3, 7]) { vb(ex, 8.5, 7, 2, 2, 0.5, '#ffe27a'); vb(ex + 0.5, 8.5, 7.4, 1, 2, 0.4, o); }
+    if (archer) {
+      vb(0.5, 11.5, 0.5, 11, 2.5, 7, '#7a242c'); vb(0.5, 8, 0.5, 11, 4, 2, '#4a1418'); // hood
+      vb(3, 3, -1, 4, 6, 2, '#8a5a2b'); vb(3.5, 9, -0.8, 3, 2, 1.6, '#e8dcc0'); // quiver
+      vb(10.5, 3, 7, 1.5, 7, 1.5, '#8a5a2b'); // bow
+    } else {
+      vb(10, 4, 6.5, 2, 2, 2, '#6b4222'); vb(10.2, 4.5, 8.5, 1.4, 1.4, 4, '#c8c4d0'); // dagger
+    }
+    body.add(b.mesh()); body.position.y = V; g.add(body);
+    const feet = [0, 1].map((i) => { const f = builder(44); f.box(-1.5 * V, 0, -2 * V, 3 * V, 1.2 * V, 4.5 * V, o, 0); const m = f.mesh(); m.position.x = (i ? 3 : -3) * V; g.add(m); return m; });
+    g.userData = { body, feet };
+    return g;
+  }
   function spikeMesh(n, c = '#d8ccb0') { const b = builder(n); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const s = 0.7 - k * 0.17; b.box(i + 0.5 - s / 2, k * 0.15, -s / 2, s, 0.15, s, k === 3 ? '#f4ecd8' : c, 0.05); } return b.mesh(); }
   function station(scene, kind, x, skins) {
     const g = new THREE.Group(); g.position.x = x; scene.add(g);
@@ -303,6 +331,43 @@ export const Cutscenes = (() => {
       });
       const L = new THREE.PointLight(0xff3b5c, 1.2, 6, 1.5); L.position.set(x, 3, 1); scene.add(L);
       return (t) => { beams.forEach((m, i) => { m.visible = Math.sin(t * 3 + i * 2.1) > 0; }); L.intensity = beams.some((m) => m.visible) ? 1.2 : 0; };
+    }
+    if (kind === 'slimes') {
+      const sl1 = slimeVoxel(), sl2 = slimeVoxel(), k = dummy();
+      sl1.position.set(-1.5, 0, 0.3); sl2.position.set(0.6, 0, 0.3);
+      g.add(sl1, sl2);
+      return (t) => {
+        const p = t % 2.4;
+        const h1 = Math.max(0, Math.sin(t * 4.5));
+        sl1.position.set(-1.5 + Math.sin(t * 1.4) * 0.6, h1 * 0.9, 0.3);
+        sl1.scale.set(1 - h1 * 0.15, 1 + h1 * 0.25, 1 - h1 * 0.15);
+        // knight hops onto sl2 to show stomping kills mobs
+        const flat = p > 1.1 && p < 1.9;
+        sl2.scale.set(flat ? 1.45 : 1, flat ? 0.22 : 1 + Math.sin(t * 6) * 0.08, flat ? 1.45 : 1);
+        const arc = p < 1.1 ? Math.sin(clamp(p / 1.1, 0, 1) * Math.PI) * 2.1 : p < 1.8 ? Math.sin(clamp((p - 1.1) / 0.7, 0, 1) * Math.PI) * 1.6 : 0;
+        k.position.set(p < 1.1 ? lerp(-0.6, 0.6, p / 1.1) : p < 1.8 ? lerp(0.6, 1.8, (p - 1.1) / 0.7) : lerp(1.8, -0.6, (p - 1.8) / 0.6), arc, 0.3);
+        walk(k, t, p >= 1.8 ? 1 : 0);
+      };
+    }
+    if (kind === 'goblins') {
+      const gob = goblinVoxel(false), arc = goblinVoxel(true);
+      const perch = builder(45); perch.box(0.8, 0, -0.8, 2.2, 1.4, 1.6, '#5a4038', 0.1); g.add(perch.mesh());
+      arc.position.set(1.9, 1.4, 0.1); arc.rotation.y = -Math.PI / 2;
+      g.add(gob, arc);
+      const line = builder(46); for (let i = 0; i < 8; i++) line.box(1.1 - i * 0.55, 1.95 - i * 0.16, 0.1, 0.14, 0.14, 0.14, '#e0453a', 0);
+      const aim = line.mesh(GLOW); g.add(aim);
+      const ab = builder(47); ab.box(-0.35, -0.05, -0.05, 0.7, 0.1, 0.1, '#8a5a2b', 0); ab.box(-0.45, -0.08, -0.08, 0.18, 0.16, 0.16, '#e0453a', 0);
+      const arrow = ab.mesh(GLOW); arrow.rotation.z = 0.28; g.add(arrow);
+      return (t) => {
+        const s = Math.sin(t * 2.2);
+        gob.position.set(-1.3 + s * 1.3, 0, 0.4);
+        gob.rotation.y = Math.cos(t * 2.2) > 0 ? Math.PI / 2 : -Math.PI / 2;
+        walk(gob, t, 1.3);
+        const p = t % 2.1;
+        aim.visible = p < 1.0 && Math.sin(t * 28) > -0.3;
+        arrow.visible = p >= 1.0 && p < 1.7;
+        if (arrow.visible) { const k = (p - 1.0) / 0.7; arrow.position.set(lerp(1.2, -3.2, k), lerp(1.95, 0.65, k), 0.15); }
+      };
     }
     if (kind === 'glass') {
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.45 });

@@ -5,6 +5,7 @@ import { sfx } from './audio';
 import { C, DEFAULT_ROPE, EPS, LINK, LIVES, MAX_LIVES, P, SKINS, STRIKES, TILE } from './constants';
 import { GAME_MODE_MAP, LEVELS } from './helpers';
 import { DEATH, KILLER, MOCK_LINES, WIN_LINES } from './lines';
+import { checkMobContacts, makeMob, stepMobs } from './mobs';
 import { dkey } from './save';
 import { burstParticles, clearSimQueues, stepButtonsSim, stepPhysicsSim } from './sim/bridge';
 import type {
@@ -28,6 +29,9 @@ import type {
   LaserOptions,
   LevelDef,
   LightColor,
+  Mob,
+  MobKind,
+  MobOptions,
   ModeId,
   Pad,
   Player,
@@ -108,6 +112,7 @@ export class Level {
   gates: Gate[] = [];
   jumpHooks: Array<(p: Player) => void> = [];
   bosses: Obj[] = [];
+  mobs: Mob[] = [];
   hz: Obj[] = []; // attack hitboxes: rects, or circles with r
   marks: Obj[] = []; // attack warnings
   pickups: Obj[] = [];
@@ -499,6 +504,11 @@ export class Level {
     this.flags.push(f);
     return f;
   }
+  mob(kind: MobKind, x: number, floorY: number, o?: MobOptions): Mob {
+    const m = makeMob(kind, x, floorY, o);
+    this.mobs.push(m);
+    return m;
+  }
   text(x: number, y: number, str: string): void {
     this.texts.push({ x, y, str });
   }
@@ -663,6 +673,7 @@ export class Level {
       b.inv -= dt;
       if (b.update) b.update(b, dt);
     }
+    if (this.mobs.length || this.hz.some((h) => h.mobArrow)) stepMobs(this, dt);
     // the knights' own timers, and the lazer: its aim sweeps the upper half back and forth, and DOWN fires it
     if (live() && !this.qte) {
       for (const p of this.active()) {
@@ -720,12 +731,13 @@ export class Level {
       if (b.onTouch && b.onTouch(b, p)) return;
       return this.kill(p, 'boss', b);
     }
+    if (this.mobs.length && checkMobContacts(this, p)) return;
     for (const h of this.hz) {
       if (!h.live) continue;
       if (h.r ? Math.hypot(h.x - clamp(h.x, p.x, p.x + p.w), h.y - clamp(h.y, p.y, p.y + p.h)) < h.r * 0.85 : overlap(p, h as Rect)) {
         if (p.hurtT > 0 && !h.stompable) continue;
         if (h.onTouch && h.onTouch(h, p)) return;
-        return this.kill(p, 'boss', h);
+        return this.kill(p, h.cause || 'boss', h);
       }
     }
     // where a fall puts you back: the last plain ground you stood on unhurt (a pit's spiky floor never counts)
