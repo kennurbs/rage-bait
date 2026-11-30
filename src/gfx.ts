@@ -91,7 +91,7 @@ export function rgba(col: string): RGBA {
   return c;
 }
 
-const sn = (v: number): number => Math.round(v / PX) * PX;
+export const sn = (v: number): number => Math.round(v / PX) * PX; // snap to the art-pixel grid
 const fsz = (size: number): number => (size <= 28 ? 32 : size <= 60 ? 64 : 96);
 
 interface TextEntry {

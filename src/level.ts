@@ -3,7 +3,7 @@
 // (crates/ragebait-sim) through sim/bridge.ts; everything the boss fights add runs here around that step.
 import { sfx } from './audio';
 import { C, DEFAULT_ROPE, EPS, LINK, LIVES, MAX_LIVES, P, SKINS, STRIKES, TILE } from './constants';
-import { GAME_MODE_MAP, LEVELS } from './helpers';
+import { clamp, GAME_MODE_MAP, LEVELS } from './helpers';
 import { DEATH, KILLER, MOCK_LINES, WIN_LINES } from './lines';
 import { checkMobContacts, makeMob, stepMobs } from './mobs';
 import { dkey } from './save';
@@ -77,7 +77,6 @@ export const GAME_OVER_GRACE = 0.4; // seconds the GAME OVER screen ignores retr
 export const QTE_GRACE = 0.8; // seconds a sequence QTE waits (GET READY, keys ignored) while the camera zooms in
 export const GUIDE_GRACE = 0.25; // seconds a boss guide ignores confirm presses after opening
 export const QTE_SAFE = 1.2; // seconds the knight blinks after any QTE (nothing hurts it), so the boss can't hit it straight away
-const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)];
 export const overlap = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.w - EPS && a.x + a.w > b.x + EPS && a.y < b.y + b.h - EPS && a.y + a.h > b.y + EPS;

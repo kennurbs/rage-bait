@@ -2,14 +2,13 @@
 // and the end screen. Drawn with the stone panel() and the dimmed wall menuBg() from draw.ts.
 import { AREAS, areaOf } from './art';
 import { C, P, TILE, VH, VW } from './constants';
-import { drawBg, drawFx, drawPlayer, menuBg, panel, skullIcon, sn, text } from './draw';
+import { drawBg, drawFx, drawPlayer, menuBg, panel, skullIcon, text } from './draw';
 import { type Gfx, PX } from './gfx';
-import { GAME_MODES, LEVELS } from './helpers';
+import { clamp, GAME_MODES, LEVELS } from './helpers';
 import { KILLER } from './lines';
 import { dkey, type Knights, MAX_KNIGHTS } from './save';
 import type { AdminState, Game, ModeId, SaveData } from './types';
 
-const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const approach = (v: number, t: number, d: number): number => (v < t ? Math.min(v + d, t) : Math.max(v - d, t));
 const course = (mode: ModeId): unknown[] => LEVELS[mode];
 
@@ -221,7 +220,7 @@ export function drawKnights(t: number): void {
   panel(KBTN.del.x, KBTN.del.y, KBTN.del.w, KBTN.del.h, delOn, knights.list.length < 2);
   text(delOn ? 'SURE? (X)' : 'DELETE (X)', KBTN.del.x + KBTN.del.w / 2, KBTN.del.y + KBTN.del.h / 2, 16, delOn ? C.danger : C.text);
   if (game.kNote) text(game.kNote, VW / 2, 500, 14, C.danger);
-  text(M.padCount() ? '←/→ board · ↑/↓ knight · A play as · Y rename · B back' : '←/→ board · ↑/↓ knight · ENTER play as · ESC back', VW / 2, VH - 16, 12, C.dim, 'center', null, '#0a080c');
+  text(M.padCount() ? '←/→ board · ↑/↓ knight · A play as · X new · Y rename · SELECT delete · B back' : '←/→ board · ↑/↓ knight · ENTER play as · ESC back', VW / 2, VH - 16, 12, C.dim, 'center', null, '#0a080c');
 }
 export function drawName(t: number): void {
   const { game } = M;
@@ -362,7 +361,6 @@ export function drawEnd(t: number): void {
   text(`total deaths: ${save.deaths}`, VW / 2, 290, 30, C.danger);
   const rank = save.deaths < 25 ? 'suspiciously good' : save.deaths < 60 ? 'respectable suffering' : save.deaths < 120 ? 'certified rager' : 'controller is in the wall';
   text(`rank: ${rank}`, VW / 2, 345, 18, C.text);
-  if (Math.sin(t * 4) > -0.3) text('press SPACE', VW / 2, 450, 20, C.player, 'center', null, '#0a080c');
+  if (Math.sin(t * 4) > -0.3) text(M.padCount() ? 'press A' : 'press SPACE', VW / 2, 450, 20, C.player, 'center', null, '#0a080c');
 }
 
-export { sn };

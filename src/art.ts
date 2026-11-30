@@ -1,7 +1,7 @@
 // Cached pixel art: the four areas' walls and block tiles, saw frames and the pixelfx sheets, painted once and packed
 // into the texture array (gfx.ts). Rust draws from the same entries (see artTable()).
 import { FX_DATA } from './fx-data';
-import { ATLAS, type AtlasEntry, type Gfx, LH, LW, PX } from './gfx';
+import { ATLAS, type AtlasEntry, type Gfx, LH, LW, PX, sn } from './gfx';
 import type { Area } from './types';
 
 // ---- small offscreen painter for cached art
@@ -207,7 +207,6 @@ function paintSaw(rpx: number, step: number): HTMLCanvasElement {
 // spare columns on the right: odd widths spill a pixel past their own width there, as the rows did.
 export const SPIKE_W = 32, SPIKE_H = 9;
 function paintSpike(wpx: number, hgt: number, up: boolean): HTMLCanvasElement {
-  const sn = (v: number): number => Math.round(v / PX) * PX;
   return paint(wpx + 2, hgt, (c) => {
     // R() in VW units relative to the spike's top-left, then into art pixels
     const R = (x: number, y: number, w: number, h: number, col: string): void => {

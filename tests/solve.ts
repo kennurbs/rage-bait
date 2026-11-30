@@ -2223,6 +2223,17 @@ const run = ([onlyCourse, onlyLevel]) => {
       chk('gamepad', R.game.state === 'mode', 'B back failed');
       setPads([mkPad([3])]);                                             // Y on mode select -> level select
       chk('gamepad', R.game.state === 'select', 'Y level select on mode screen failed');
+      R.load(9, 'single');                                               // boss level: B toggles the guide
+      for (let n = 0; n < 4 && (R.game.level.cine || R.game.level.guide); n++) { if (R.game.level.cine) R.game.level.endCine(); else R.game.level.closeGuide(); }
+      setPads([mkPad([])]); setPads([mkPad([1])]);
+      chk('gamepad', !!R.game.level.guide && R.game.state === 'play', 'B did not open the boss guide');
+      setPads([mkPad([])]); setPads([mkPad([1])]);
+      chk('gamepad', !R.game.level.guide, 'B did not close the boss guide');
+      R.game.state = 'knights'; R.game.kConfirm = null;                 // Select arms delete on the knights screen
+      setPads([mkPad([])]); setPads([mkPad([8])]);
+      chk('gamepad', R.game.kConfirm === R.game.kId, 'Select did not arm knight delete');
+      setPads([mkPad([])]); setPads([mkPad([1])]);
+      chk('gamepad', R.game.kConfirm === null && R.game.state !== 'knights', 'B did not leave the knights screen');
       setPads([]);                                                       // disconnect clears held inputs
       chk('gamepad', !R.ctl[0].left && !R.ctl[0].right && !R.ctl[1].right && !R.ctl[1].jump, 'disconnect cleanup failed');
       if (origGet) Object.defineProperty(nav, 'getGamepads', { configurable: true, value: origGet });

@@ -3,17 +3,15 @@
 // every area; real and fake portals share a sprite (that's the joke); background decor never looks like a hazard.
 import { AREAS, areaOf, art, FX_DATA, sawFrames } from './art';
 import { C, P, SKINS, STRIKES, TILE, VH, VW } from './constants';
-import { type Gfx, PX } from './gfx';
-import { LEVELS } from './helpers';
+import { type Gfx, PX, sn } from './gfx';
+export { sn };
+import { clamp, lerp, LEVELS } from './helpers';
 import { GUIDE_GRACE, type Level, type Obj } from './level';
 import { drawMobs } from './mobs';
 import { dkey } from './save';
 import { buildWorldVerts } from './sim/bridge';
 import type { AdminState, Door, Player, SaveData, Saw } from './types';
 
-const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
-const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
-export const sn = (v: number): number => Math.round(v / PX) * PX; // snap to the art-pixel grid
 
 // what drawing needs from the game (set once by game.ts)
 export interface DrawCtx {
@@ -523,7 +521,7 @@ function drawGuide(L: Level): void {
   const ok = GUIDE_OK_BTN, ready = g.t > GUIDE_GRACE;
   panel(ok.x, ok.y, ok.w, ok.h, ready);
   text(g.first ? 'FIGHT' : 'RESUME', ok.x + ok.w / 2, ok.y + ok.h / 2, 16, ready ? C.portal : C.dim);
-  const [h1, h2] = ui.padCount() ? ['A continue', 'H guide anytime'] : ui.touchShown() ? ['tap to continue', 'tap GUIDE anytime'] : ['SPACE / ENTER continue', 'H guide anytime'];
+  const [h1, h2] = ui.padCount() ? ['A continue', 'B guide anytime'] : ui.touchShown() ? ['tap to continue', 'tap GUIDE anytime'] : ['SPACE / ENTER continue', 'H guide anytime'];
   text(h1, ok.x - 16, ok.y + ok.h / 2, 13, C.dim, 'right');
   text(h2, ok.x + ok.w + 16, ok.y + ok.h / 2, 13, C.dim, 'left');
 }
@@ -629,12 +627,12 @@ export function drawLevel(L: Level): void {
     G.alpha = a; text(m.text, VW / 2, L.qte ? VH - 60 : barH + 60, 26, C.danger, 'center', null, '#0a080c'); G.alpha = 1;
   }
   G.fill(0, VH - 28, VW, 28, 'rgba(10,8,12,0.8)');
-  const hint = ui.padCount() ? 'stick move · A jump · Y restart · start levels' : ui.touchShown() && !two ? '◀ ▶ move · ▲ jump · R restart · ESC levels' : boss && !two ? '← → move · space jump · R restart · esc levels' : `${two ? 'P1 A D W · P2 ← → ↑' : '← → move · space jump'} · R restart · esc levels · M mute`;
+  const hint = ui.padCount() ? `stick move · A jump · Y restart${boss && !two ? ' · B guide' : ''} · start levels` : ui.touchShown() && !two ? '◀ ▶ move · ▲ jump · R restart · ESC levels' : boss && !two ? '← → move · space jump · R restart · esc levels' : `${two ? 'P1 A D W · P2 ← → ↑' : '← → move · space jump'} · R restart · esc levels · M mute`;
   if (boss && !two) {
     text(hint, 14, VH - 14, 12, 'rgba(232,220,192,0.7)', 'left');
     R(GUIDE_BTN.x, GUIDE_BTN.y, GUIDE_BTN.w, GUIDE_BTN.h, '#2a2430');
     R(GUIDE_BTN.x, GUIDE_BTN.y, GUIDE_BTN.w, PX, '#6d6578');
-    text('GUIDE [H]', GUIDE_BTN.x + GUIDE_BTN.w / 2, GUIDE_BTN.y + GUIDE_BTN.h / 2, 12, C.portal);
+    text(ui.padCount() ? 'GUIDE [B]' : 'GUIDE [H]', GUIDE_BTN.x + GUIDE_BTN.w / 2, GUIDE_BTN.y + GUIDE_BTN.h / 2, 12, C.portal);
   } else {
     text(hint, VW / 2, VH - 14, 12, 'rgba(232,220,192,0.7)');
   }
