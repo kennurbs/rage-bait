@@ -2,14 +2,13 @@
 // and the end screen. Drawn with the stone panel() and the dimmed wall menuBg() from draw.ts.
 import { AREAS, areaOf } from './art';
 import { C, P, TILE, VH, VW } from './constants';
-import { drawBg, drawFx, drawPlayer, menuBg, panel, skullIcon, sn, text } from './draw';
+import { drawBg, drawFx, drawPlayer, menuBg, panel, skullIcon, text } from './draw';
 import { type Gfx, PX } from './gfx';
-import { GAME_MODES, LEVELS } from './helpers';
+import { clamp, GAME_MODES, LEVELS } from './helpers';
 import { KILLER } from './lines';
 import { dkey, type Knights, MAX_KNIGHTS } from './save';
 import type { AdminState, Game, ModeId, SaveData } from './types';
 
-const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const approach = (v: number, t: number, d: number): number => (v < t ? Math.min(v + d, t) : Math.max(v - d, t));
 const course = (mode: ModeId): unknown[] => LEVELS[mode];
 
@@ -365,4 +364,3 @@ export function drawEnd(t: number): void {
   if (Math.sin(t * 4) > -0.3) text('press SPACE', VW / 2, 450, 20, C.player, 'center', null, '#0a080c');
 }
 
-export { sn };

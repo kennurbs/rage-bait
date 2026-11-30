@@ -6,7 +6,7 @@ import { BOSSES } from './bosses'; // also registers the bosses' art and death l
 import { SKINS, STEP, VH, VW } from './constants';
 import { clearFx, cutUI, drawLevel, GUIDE_BTN, initDraw, RETRY_BTN, skipButton, spawnFx, updateFx } from './draw';
 import { Gfx } from './gfx';
-import { GAME_MODE_MAP, GAME_MODES, LEVELS } from './helpers';
+import { clamp, GAME_MODE_MAP, GAME_MODES, LEVELS } from './helpers';
 import { GAME_OVER_GRACE, GUIDE_GRACE, Level, type LevelEnv } from './level';
 import {
   ADMIN_ITEMS, ADMIN_ROW, askName, BOARDS, boardTab, cleanName, drawAdmin, drawEnd, drawKnights, drawMode, drawName, drawSelect,
@@ -20,7 +20,6 @@ import { registerSinglesMode } from './singles/mode';
 import { registerSpecialMode } from './special/mode';
 import type { AdminState, ControlState, Game, LevelDef, ModeId } from './types';
 
-const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 
 async function startGame(): Promise<void> {
   const cv = document.getElementById('game') as HTMLCanvasElement;

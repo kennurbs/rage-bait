@@ -3,17 +3,15 @@
 // every area; real and fake portals share a sprite (that's the joke); background decor never looks like a hazard.
 import { AREAS, areaOf, art, FX_DATA, sawFrames } from './art';
 import { C, P, SKINS, STRIKES, TILE, VH, VW } from './constants';
-import { type Gfx, PX } from './gfx';
-import { LEVELS } from './helpers';
+import { type Gfx, PX, sn } from './gfx';
+export { sn };
+import { clamp, lerp, LEVELS } from './helpers';
 import { GUIDE_GRACE, type Level, type Obj } from './level';
 import { drawMobs } from './mobs';
 import { dkey } from './save';
 import { buildWorldVerts } from './sim/bridge';
 import type { AdminState, Door, Player, SaveData, Saw } from './types';
 
-const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
-const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
-export const sn = (v: number): number => Math.round(v / PX) * PX; // snap to the art-pixel grid
 
 // what drawing needs from the game (set once by game.ts)
 export interface DrawCtx {

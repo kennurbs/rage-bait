@@ -71,3 +71,6 @@ export function redGreen(
   L.on(() => L.light !== L.go && L.t - since > 0.4 && Math.abs(L.player.vx) > 0.5, () => { L.say('I SAW THAT'); L.kill(L.player, 'red light'); }, { repeat: true });
   return (go: LightColor): void => { L.go = go; since = L.t; };
 }
+
+export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+export const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
