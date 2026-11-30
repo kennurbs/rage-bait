@@ -27,6 +27,7 @@ interface PadSnapshot {
   aux: boolean;
   pause: boolean;
   sel: boolean;
+  x: boolean;
 }
 
 interface RumbleActuator {
@@ -39,13 +40,13 @@ interface RumbleActuator {
 function emptySnap(): PadSnapshot {
   return {
     left: false, right: false, up: false, down: false,
-    jump: false, ok: false, back: false, aux: false, pause: false, sel: false,
+    jump: false, ok: false, back: false, aux: false, pause: false, sel: false, x: false,
   };
 }
 
 function clearSnap(s: PadSnapshot): void {
   s.left = s.right = s.up = s.down = false;
-  s.jump = s.ok = s.back = s.aux = s.pause = s.sel = false;
+  s.jump = s.ok = s.back = s.aux = s.pause = s.sel = s.x = false;
 }
 
 function detectFamily(id: string | undefined): ConsoleFamily {
@@ -157,6 +158,7 @@ export class ConsoleInput implements ConsoleInputApi {
       cur.aux = btn(BTN.Y);
       cur.pause = btn(BTN.START);
       cur.sel = btn(BTN.SELECT);
+      cur.x = btn(BTN.X);
 
       if (
         (cur.left && !prev.left) || (cur.right && !prev.right) ||
@@ -176,6 +178,7 @@ export class ConsoleInput implements ConsoleInputApi {
         if (cur.down && !prev.down) ctx.pressed[slot].add('fire'); // the lazer (boss pickup)
         if ((cur.aux && !prev.aux) || (cur.sel && !prev.sel)) ctx.onKey('KeyR');
         else if (cur.pause && !prev.pause) ctx.onKey('Escape');
+        if (cur.back && !prev.back) ctx.onKey('KeyH'); // boss guide
       } else {
         if (cur.left && !prev.left) ctx.onKey('ArrowLeft');
         if (cur.right && !prev.right) ctx.onKey('ArrowRight');
@@ -186,11 +189,13 @@ export class ConsoleInput implements ConsoleInputApi {
         else if (cur.aux && !prev.aux && ctx.state === 'mode') ctx.onKey('KeyL');
         else if (cur.sel && !prev.sel && ctx.state === 'mode') ctx.onKey('KeyP'); // the knights screen
         else if (cur.aux && !prev.aux && ctx.state === 'knights') ctx.onKey('KeyE'); // rename
+        else if (cur.x && !prev.x && ctx.state === 'knights') ctx.onKey('KeyN'); // new knight
+        else if (cur.sel && !prev.sel && ctx.state === 'knights') ctx.onKey('KeyX'); // delete (press twice)
       }
 
       prev.left = cur.left; prev.right = cur.right; prev.up = cur.up; prev.down = cur.down;
       prev.jump = cur.jump; prev.ok = cur.ok; prev.back = cur.back; prev.aux = cur.aux;
-      prev.pause = cur.pause; prev.sel = cur.sel;
+      prev.pause = cur.pause; prev.sel = cur.sel; prev.x = cur.x;
       idx++;
     }
     return true;
@@ -221,9 +226,9 @@ export class ConsoleInput implements ConsoleInputApi {
   }
 
   hintPlay(): string {
-    if (this.family === 'ps') return 'Stick/D-pad move · ✕/□ jump · △/Share restart · Options levels';
-    if (this.family === 'nintendo') return 'Stick/D-pad move · B/Y jump · X/- restart · + levels';
-    return 'Stick/D-pad move · A/X jump · Y/Select restart · Start levels';
+    if (this.family === 'ps') return 'Stick/D-pad move · ✕/□ jump · △/Share restart · ○ guide · Options levels';
+    if (this.family === 'nintendo') return 'Stick/D-pad move · B/Y jump · X/- restart · A guide · + levels';
+    return 'Stick/D-pad move · A/X jump · Y/Select restart · B guide · Start levels';
   }
 
   hintMode(): string {

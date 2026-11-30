@@ -220,7 +220,7 @@ export function drawKnights(t: number): void {
   panel(KBTN.del.x, KBTN.del.y, KBTN.del.w, KBTN.del.h, delOn, knights.list.length < 2);
   text(delOn ? 'SURE? (X)' : 'DELETE (X)', KBTN.del.x + KBTN.del.w / 2, KBTN.del.y + KBTN.del.h / 2, 16, delOn ? C.danger : C.text);
   if (game.kNote) text(game.kNote, VW / 2, 500, 14, C.danger);
-  text(M.padCount() ? '←/→ board · ↑/↓ knight · A play as · Y rename · B back' : '←/→ board · ↑/↓ knight · ENTER play as · ESC back', VW / 2, VH - 16, 12, C.dim, 'center', null, '#0a080c');
+  text(M.padCount() ? '←/→ board · ↑/↓ knight · A play as · X new · Y rename · SELECT delete · B back' : '←/→ board · ↑/↓ knight · ENTER play as · ESC back', VW / 2, VH - 16, 12, C.dim, 'center', null, '#0a080c');
 }
 export function drawName(t: number): void {
   const { game } = M;
@@ -361,6 +361,6 @@ export function drawEnd(t: number): void {
   text(`total deaths: ${save.deaths}`, VW / 2, 290, 30, C.danger);
   const rank = save.deaths < 25 ? 'suspiciously good' : save.deaths < 60 ? 'respectable suffering' : save.deaths < 120 ? 'certified rager' : 'controller is in the wall';
   text(`rank: ${rank}`, VW / 2, 345, 18, C.text);
-  if (Math.sin(t * 4) > -0.3) text('press SPACE', VW / 2, 450, 20, C.player, 'center', null, '#0a080c');
+  if (Math.sin(t * 4) > -0.3) text(M.padCount() ? 'press A' : 'press SPACE', VW / 2, 450, 20, C.player, 'center', null, '#0a080c');
 }
 
