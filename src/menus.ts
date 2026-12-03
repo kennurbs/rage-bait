@@ -2,12 +2,14 @@
 // and the end screen. Drawn with the stone panel() and the dimmed wall menuBg() from draw.ts.
 import { AREAS, areaOf, art, MAP_NODES, MAP_SAWS, mapCurve } from './art';
 import { C, P, TILE, VH, VW } from './constants';
-import { drawBg, drawFx, drawPlayer, drawSaw, menuBg, panel, skullIcon, sn, text } from './draw';
+import { BOSS_ART, D, drawBg, drawFx, drawPlayer, drawSaw, menuBg, panel, skullIcon, sn, text } from './draw';
 import { type Gfx, LH, LW, PX } from './gfx';
 import { clamp, GAME_MODES, LEVELS } from './helpers';
+import type { Level } from './level';
 import { KILLER } from './lines';
+import { drawMobs } from './mobs';
 import { dkey, type Knights, MAX_KNIGHTS } from './save';
-import type { AdminState, Game, ModeId, SaveData } from './types';
+import type { AdminState, Game, GameState, Mob, ModeId, SaveData } from './types';
 
 const approach = (v: number, t: number, d: number): number => (v < t ? Math.min(v + d, t) : Math.max(v - d, t));
 const course = (mode: ModeId): unknown[] => LEVELS[mode];
@@ -42,9 +44,10 @@ export const TITLE_BTNS = [
   { label: 'PLAY', act(): void { M.game.state = 'mode'; } },
   { label: 'SETTINGS', act(): void { M.game.oSel = 0; M.game.state = 'settings'; } },
   { label: 'LEADERBOARD', act(): void { openKnights(); } },
+  { label: 'CREDITS', act(): void { openCredits('title'); } },
   { label: 'EXIT', act(): void { try { window.close(); } catch { /* ignore */ } M.game.exitT = M.game.time; } },
 ];
-export const titleBtn = (i: number): { x: number; y: number; w: number; h: number } => ({ x: VW / 2 - 2 * 222 + i * 222 + 6, y: 384, w: 210, h: 46 });
+export const titleBtn = (i: number): { x: number; y: number; w: number; h: number } => ({ x: 40, y: 174 + i * 54, w: 248, h: 44 });
 export function drawTitle(t: number): void {
   const G = M.G, frame = M.titleFrame(t);
   if (frame) {
@@ -73,7 +76,7 @@ function drawTitleText(t: number): void {
     text(b.label, r.x + r.w / 2, r.y + r.h / 2, 16, on ? C.portal : C.text);
   });
   const leaving = t - game.exitT < 3; // browsers only let a page close tabs it opened itself
-  text(leaving ? 'the castle will not let you leave. close the tab.' : `${M.knightName()} · deaths so far: ${save.deaths}`, VW / 2, 458, 16, C.danger, 'center', null, '#0a080c');
+  text(leaving ? 'the castle will not let you leave. close the tab.' : `${M.knightName()} · deaths so far: ${save.deaths}`, VW / 2, 474, 16, C.danger, 'center', null, '#0a080c');
   text('` admin', VW - 14, VH - 20, 12, C.dim, 'right', null, '#0a080c');
 }
 
@@ -589,6 +592,115 @@ export function drawEnd(t: number): void {
   text(`total deaths: ${save.deaths}`, VW / 2, 290, 30, C.danger);
   const rank = save.deaths < 25 ? 'suspiciously good' : save.deaths < 60 ? 'respectable suffering' : save.deaths < 120 ? 'certified rager' : 'controller is in the wall';
   text(`rank: ${rank}`, VW / 2, 345, 18, C.text);
-  if (Math.sin(t * 4) > -0.3) text(M.padCount() ? 'press A' : 'press SPACE', VW / 2, 450, 20, C.player, 'center', null, '#0a080c');
+  if (Math.sin(t * 4) > -0.3) text(M.padCount() ? 'press A for credits' : 'press SPACE for credits', VW / 2, 450, 20, C.player, 'center', null, '#0a080c');
+}
+
+// ---- credits: loaded from public/credits.txt, scrolling over a live dungeon parade
+export interface CreditItem { kind: 'head' | 'line' | 'gap'; text: string; y: number }
+const FALLBACK_CREDITS = '# MASTER BAITER\nA Dungeon Platformer That Does Not Like You\n\nTHANK YOU FOR PLAYING!';
+const CREDITS_SPEED = 42;
+export function parseCredits(raw: string): { items: CreditItem[]; height: number } {
+  const items: CreditItem[] = [];
+  let y = 0;
+  if (!raw.trim()) return { items, height: 0 };
+  for (const rawLine of raw.replace(/\r/g, '').trimEnd().split('\n')) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) { items.push({ kind: 'gap', text: '', y }); y += 20; continue; }
+    const head = trimmed.startsWith('#');
+    items.push({ kind: head ? 'head' : 'line', text: head ? trimmed.slice(1).trim() : trimmed, y });
+    y += head ? 36 : 26;
+  }
+  return { items, height: y };
+}
+let creditList = parseCredits(FALLBACK_CREDITS);
+export async function loadCredits(): Promise<void> {
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}credits.txt`, { cache: 'no-cache' });
+    if (res.ok) creditList = parseCredits(await res.text());
+  } catch { /* keep fallback */ }
+}
+export function openCredits(back: GameState): void {
+  M.game.creditsBack = back;
+  M.game.creditsT = 0;
+  M.game.state = 'credits';
+  void loadCredits();
+}
+export function stepCredits(dt: number): void {
+  M.game.creditsT += dt;
+  if (M.game.creditsT * CREDITS_SPEED > creditList.height + VH - 10) {
+    M.game.state = M.game.creditsBack;
+  }
+}
+export function drawCredits(t: number): void {
+  const { game, G } = M;
+  const span = 40; // wraps entities smoothly across [-4, 36] tiles
+  const wrap = (x0: number, speed: number): number => ((((x0 + t * speed) % span) + span) % span) - 4;
+  const phase = (t / 9) % 4, area = Math.floor(phase), nextArea = (area + 1) % 4;
+  const fade = clamp((phase - area - 0.82) / 0.18, 0, 1);
+  const bgScroll = (t * 22) % VW, floorScroll = (t * 54) % VW;
+
+  G.pattern(art.bg[area], 0, 0, VW, VH, -bgScroll, 0);
+  if (fade > 0) { G.alpha = fade; G.pattern(art.bg[nextArea], 0, 0, VW, VH, -bgScroll, 0); G.alpha = 1; }
+  G.fill(0, 0, VW, VH, 'rgba(5,4,8,0.48)');
+
+  // scrolling torches & ambient embers along the back wall
+  for (let i = 0; i < 3; i++) {
+    const tx = (((i * 340 - t * 28) % (VW + 120)) + (VW + 120)) % (VW + 120) - 60;
+    drawFx('torch', t + i * 0.7, tx, 11.8 * TILE);
+  }
+  for (let i = 0; i < 10; i++) {
+    const u = (t * 0.35 + i * 0.11) % 1;
+    G.alpha = 1 - u;
+    R(sn(((i * 107 + t * 18) % (VW - 40)) + 20), sn(15 * TILE - u * 220), 4, 4, i % 2 ? '#ffae35' : '#ff5a1a');
+  }
+  G.alpha = 1;
+
+  // scrolling dungeon stone floor
+  const floorTile = 15, floorY = floorTile * TILE;
+  G.pattern(art.face[area], 0, floorY, VW, VH - floorY, -floorScroll, floorY);
+  G.pattern(art.top[area], 0, floorY, VW, art.top[area].h * PX, -floorScroll, floorY);
+
+  // moving mobs (slimes, goblins, archers), bosses, and the knights themselves
+  const mkMob = (kind: Mob['kind'], x: number, y: number, w: number, h: number, vx: number, face: number, grounded: boolean): Mob =>
+    ({ kind, x, y, w, h, vx, vy: 0, face, grounded, dead: false, deadT: 0, t, speed: Math.abs(vx), minX: -6, maxX: 38, aggro: 0, hop: 0, hopT: 0, fireRate: 0, drawTime: 0, arrowSpeed: 0, fireT: 0, drawT: 0, aim: null, edge: false });
+  const slimeH = (i: number): number => Math.abs(Math.sin(t * 3.8 + i * 1.9)) * 1.15;
+  const mobs: Mob[] = [
+    mkMob('slime', wrap(4, 2.5), floorTile - 0.7 - slimeH(0), 0.9, 0.7, 2.5, 1, slimeH(0) < 0.08),
+    mkMob('slime', wrap(26, -2.1), floorTile - 0.7 - slimeH(1), 0.9, 0.7, -2.1, -1, slimeH(1) < 0.08),
+    mkMob('goblin', wrap(12, 3.4), floorTile - 0.95, 0.85, 0.95, 3.4, 1, true),
+    mkMob('goblin', wrap(20, 2.9), floorTile - 0.95, 0.85, 0.95, 2.9, 1, true),
+    mkMob('archer', wrap(31, 2.0), floorTile - 0.95, 0.85, 0.95, 2.0, 1, true),
+  ];
+  const gnasher = { id: 'gnasher', x: wrap(8, 2.4), y: 11.2 + Math.sin(t * 2.6) * 0.5, w: 1.6, h: 1.2, face: 1, state: 'swim', under: false, jaw: 0.25 + 0.25 * Math.sin(t * 6), inv: 0, dead: false };
+  const hz = [1, 2, 3].map((k) => ({ boss: gnasher, atk: 'body', r: 0.45, live: true, rot: t * 8, x: gnasher.x - k * 0.85, y: gnasher.y + 0.6 + Math.sin(t * 5 + k) * 0.14 }));
+  const fakeL = { blocks: [], hz, dark: false, t, mobs } as unknown as Level;
+  drawMobs(fakeL, D);
+
+  const warden = { id: 'warden', x: wrap(18, 1.6), y: floorTile - 2.6, w: 2.2, h: 2.6, face: 1, state: 'walk', hasHalberd: true, archers: [], inv: 0, dead: false };
+  const undertaker = { id: 'undertaker', x: wrap(30, -1.9), y: 10.6 + Math.sin(t * 2.3) * 0.45, w: 1.4, h: 2.6, face: -1, state: 'wait', scytheOut: true, coffins: [], inv: 0, dead: false };
+  const mimic = { id: 'mimicBoss', x: wrap(24, -2.2), y: 11.8 + Math.sin(t * 3.4) * 0.45, w: 1.8, h: 1.4, face: -1, state: 'walk', legs: 1, wings: 1, eyes: true, lid: 0.35 + 0.35 * Math.abs(Math.sin(t * 5)), decoys: [], inv: 0, dead: false };
+  BOSS_ART.warden?.draw(warden, fakeL, t, D);
+  BOSS_ART.undertaker?.lit?.(undertaker, fakeL, t, D);
+  BOSS_ART.gnasher?.draw(gnasher, fakeL, t, D);
+  BOSS_ART.mimicBoss?.draw(mimic, fakeL, t, D);
+
+  for (const [idx, off] of [[0, 0], [1, -1.5]] as const) {
+    const hop = Math.max(0, Math.sin(t * 2.4 + idx * 1.4)) * 1.1;
+    drawPlayer({ idx, x: wrap(2 + off, 3.2), y: floorTile - P.h - hop, w: P.w, h: P.h, sx: 1, sy: 1, face: 1, vx: 4, grounded: hop < 0.05 }, { g: 1, invert: false, t });
+  }
+
+  // scrolling credits text
+  const topY = VH - 80 - game.creditsT * CREDITS_SPEED;
+  G.clip(0, 12, VW, floorY - 18);
+  for (const item of creditList.items) {
+    if (item.kind === 'gap') continue;
+    const y = topY + item.y;
+    if (y < -30 || y > floorY + 20) continue;
+    if (item.kind === 'head') text(item.text, VW / 2, y, 26, C.portal, 'center', null, '#0a080c');
+    else text(item.text, VW / 2, y, 16, C.text, 'center', null, '#0a080c');
+  }
+  G.unclip();
+
+  text(M.padCount() ? 'A / B back' : 'SPACE / ESC back', VW / 2, VH - 20, 13, C.dim, 'center', null, '#0a080c');
 }
 

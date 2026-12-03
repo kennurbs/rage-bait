@@ -1,0 +1,41 @@
+# MASTER BAITER
+A Dungeon Platformer That Does Not Like You
+
+# GAME MODES
+Single Player - The Descent
+Multiplayer - Together, Somehow
+Special - Bound Forever
+
+# CAST & CREATURES
+Sir Red - The Knight
+Sir Blue - The Second Knight
+Dungeon Slimes
+Goblin Cutthroats & Archers
+The Warden - Keeper of the Upper Halls
+The Undertaker - Lord of the Crypt
+Old Gnasher - Terror of the Flooded Depths
+The Mimic - Heart of the Molten Core
+
+# CREDITS
+# Main Developing Team
+- Mark Jairielle F. Equizabal
+- John Revel M. Gungon
+- Kenn Ashley Urbano
+- Claude Code
+- Antigravity
+
+# Testers
+- Andrei Josh Ng
+- Sean Edwyn Brinquis
+- Rain Christoff Almonina
+
+
+# BUILT WITH
+TypeScript, Rust & WebAssembly
+WebGL2 & Three.js
+
+# SPECIAL THANKS
+Every knight who died to a fake floor
+And everyone who kept jumping anyway
+
+THANK YOU FOR PLAYING!

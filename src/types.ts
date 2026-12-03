@@ -1,7 +1,7 @@
 import type { Level } from './level';
 
 export type ModeId = 'single' | 'multi' | 'special';
-export type GameState = 'title' | 'mode' | 'select' | 'play' | 'end' | 'admin' | 'settings' | 'knights' | 'name' | 'cutscene';
+export type GameState = 'title' | 'mode' | 'select' | 'play' | 'end' | 'credits' | 'admin' | 'settings' | 'knights' | 'name' | 'cutscene';
 export type LinkColor = 'orange' | 'green' | 'purple' | 'red' | 'blue';
 export type SpikeDir = 'up' | 'down';
 export type LightColor = 'red' | 'green';
@@ -449,6 +449,8 @@ export interface Game {
   loadToken: number;
   cut: { s: CutScene; t: number; then: () => void } | null;
   mapAnim: MapAnim | null;
+  creditsT: number;
+  creditsBack: GameState;
   reached(): number;
   unlocked(): number;
   clearInput(): void;

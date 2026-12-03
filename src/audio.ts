@@ -113,6 +113,11 @@ const SONGS: Record<string, Song> = {
     lead: ['c5 . c5 . c5 . g4 . a4 - - . c5 - e5 -', 'd5 - - - - - . . c5 - - - - - - -'],
     bass: ['c3 . g2 . c3 . g2 . f2 . c3 . f2 . c3 .', 'g2 . d3 . g2 . d3 . c3 . g2 . c3 . g2 .'],
     drums: ['k . h . s . h . k . h . s . s s'] },
+  credits: { bpm: 112, // triumphant march for the credits roll
+    lead: ['d4 . f4 . a4 - d5 - c5 - a4 . g4 - f4 -', 'g4 . a#4 . d5 - c5 - a4 - f4 . e4 - d4 -', 'a#3 . d4 . f4 - a#4 - a4 - f4 . c5 - a4 -', 'g4 - a4 - a#4 - c5 - d5 - - - . . . .'],
+    bass: ['d2 . d3 . d2 . d3 . c2 . c3 . c2 . c3 .', 'g2 . g3 . c2 . c3 . f2 . f3 . d2 . d3 .', 'a#1 . a#2 . a#1 . a#2 . f2 . f3 . f2 . f3 .', 'g2 . a2 . a#2 . c3 . d3 - - - a2 - - -'],
+    arp: ['d5 . a4 . f4 . a4 . c5 . g4 . e4 . g4 .', 'd5 . a#4 . g4 . e4 . c5 . a4 . f4 . e4 .'],
+    drums: ['k . h . s . h . k . k . s . h h'] },
 };
 const midi = (n: string): number => {
   const m = /^([a-g])(#?)(\d)$/.exec(n)!;

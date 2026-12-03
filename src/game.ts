@@ -9,9 +9,9 @@ import { Gfx } from './gfx';
 import { clamp, GAME_MODE_MAP, GAME_MODES, LEVELS } from './helpers';
 import { GAME_OVER_GRACE, GUIDE_GRACE, Level, type LevelEnv } from './level';
 import {
-  ADMIN_ITEMS, ADMIN_ROW, askName, BOARDS, boardTab, cleanName, drawAdmin, drawEnd, drawKnights, drawMode, drawName, drawSelect,
-  drawSettings, drawTitle, hitR, initMenus, KBTN, knightRows, KROW, maxSelectScroll, modeHit, NAME_MAX, newKnight, openKnights,
-  renameKnight, SEL, selectAreaTabHit, selectBackHit, selectHit, SETTINGS, settingsRow, stepMapAnim, TITLE_BTNS, titleBtn,
+  ADMIN_ITEMS, ADMIN_ROW, askName, BOARDS, boardTab, cleanName, drawAdmin, drawCredits, drawEnd, drawKnights, drawMode, drawName, drawSelect,
+  drawSettings, drawTitle, hitR, initMenus, KBTN, knightRows, KROW, loadCredits, maxSelectScroll, modeHit, NAME_MAX, newKnight, openCredits, openKnights,
+  parseCredits, renameKnight, SEL, selectAreaTabHit, selectBackHit, selectHit, SETTINGS, settingsRow, stepCredits, stepMapAnim, TITLE_BTNS, titleBtn,
   updateSelectScroll,
 } from './menus';
 import { registerMultiMode } from './multi/mode';
@@ -30,6 +30,7 @@ async function startGame(): Promise<void> {
   try { await Promise.race([document.fonts.load('16px BoldPixels'), new Promise((r) => setTimeout(r, 3000))]); } catch { /* fall back */ }
   await buildArt(G);
   tellArt(); // where the art is, for Rust's renderer
+  void loadCredits();
   // the 3D cutscenes are their own chunk (three.js); null without WebGL, and then every cutscene is skipped
   const CUT = await import('./cutscenes').then((m) => m.Cutscenes, (e) => { console.error(e); return null; });
 
@@ -191,7 +192,7 @@ async function startGame(): Promise<void> {
     kTab: 0, kId: 0, kBack: 'title', kConfirm: null, kNote: '', name: '', nameFresh: false, nameFor: null,
     mode: 'single', modeSel: 0,
     level: null, idx: 0, sel: 0, scrollY: 0, targetScrollY: 0, message: null, streak: null, time: 0, strikes: 0, runDeaths: [0, 0],
-    loadToken: 0, cut: null, mapAnim: null,
+    loadToken: 0, cut: null, mapAnim: null, creditsT: 0, creditsBack: 'title',
     reached() { return Math.min(save.progress[this.mode] || 1, course(this.mode).length); },
     unlocked() { return admin.unlock ? course(this.mode).length : this.reached(); },
     clearInput() { pressed[0].clear(); pressed[1].clear(); },
@@ -364,7 +365,10 @@ async function startGame(): Promise<void> {
     } else if (game.state === 'cutscene') {
       if (game.cut && game.cut.t > 0.5 && (go || code === 'Escape')) endCut(); // a short grace so a held jump doesn't skip it
     } else if (game.state === 'end') {
-      if (go || code === 'Escape') game.state = 'mode';
+      if (go) { sfx.click(); openCredits('mode'); }
+      else if (code === 'Escape') game.state = 'mode';
+    } else if (game.state === 'credits') {
+      if (go || code === 'Escape') { sfx.click(); game.state = game.creditsBack; }
     }
   }
 
@@ -418,7 +422,7 @@ async function startGame(): Promise<void> {
     else if (game.state === 'play' && game.level && game.level.cine) onKey('Enter');
     else if (game.state === 'play' && game.level && game.level.guide) { if (game.level.guide.t > GUIDE_GRACE) game.level.closeGuide(); }
     else if (game.state === 'play' && game.level && game.level.bosses.length && !game.level.qte && !game.level.over && !game.level.won && hitR(GUIDE_BTN, x, y)) game.level.openGuide(false);
-    else if (game.state === 'end') onKey('Enter');
+    else if (game.state === 'end' || game.state === 'credits') onKey('Enter');
   });
   cv.addEventListener('wheel', (e: WheelEvent) => {
     if (game.state === 'select') {
@@ -459,8 +463,9 @@ async function startGame(): Promise<void> {
     if (game.message) { game.message.t += dt; if (game.message.t > 1.6) game.message = null; }
     if (game.state === 'cutscene' && game.cut) { game.cut.t += dt; if (game.cut.t >= game.cut.s.dur) endCut(); }
     if (game.state === 'select' && game.mapAnim) stepMapAnim(dt);
+    if (game.state === 'credits') stepCredits(dt);
     const L = game.level;
-    music.want(game.state === 'play' && L ? (L.bosses.some((b) => !b.dead) ? 'boss' + areaOf(game.idx) : 'area' + areaOf(game.idx)) : game.state === 'select' && game.mode === 'single' ? 'area' + areaOf(game.sel) : game.state === 'cutscene' && game.cut ? ({ intro: 'title', ending: 'ending' } as Record<string, string>)[game.cut.s.id] || 'area' + game.cut.s.id.slice(4) : game.state === 'end' ? 'win' : 'title');
+    music.want(game.state === 'play' && L ? (L.bosses.some((b) => !b.dead) ? 'boss' + areaOf(game.idx) : 'area' + areaOf(game.idx)) : game.state === 'select' && game.mode === 'single' ? 'area' + areaOf(game.sel) : game.state === 'cutscene' && game.cut ? ({ intro: 'title', ending: 'ending' } as Record<string, string>)[game.cut.s.id] || 'area' + game.cut.s.id.slice(4) : game.state === 'end' ? 'win' : game.state === 'credits' ? 'credits' : 'title');
 
     render();
     const fire = game.state === 'play' && !!L && !!L.players[0].laser; // the touch FIRE button, only while you hold the lazer
@@ -479,6 +484,7 @@ async function startGame(): Promise<void> {
     else if (game.state === 'name') drawName(game.time);
     else if (game.state === 'play' && L) drawLevel(L);
     else if (game.state === 'cutscene' && game.cut) drawCut(game.cut);
+    else if (game.state === 'credits') drawCredits(game.time);
     else drawEnd(game.time);
     G.flush();
   }
@@ -486,7 +492,7 @@ async function startGame(): Promise<void> {
 
   // deterministic hooks for automated tests (no effect on normal play)
   window.__ragebait = {
-    game, save, knights, key: onKey, useKnight, addKnight, deleteKnight, playCut, stepMapAnim,
+    game, save, knights, key: onKey, useKnight, addKnight, deleteKnight, playCut, stepMapAnim, parseCredits, stepCredits, titleBtn, TITLE_BTNS,
     keys: ctl[0], pressed: pressed[0], ctl, pressedAll: pressed, pollPads, consoleInput,
     levels: LEVELS, modes: GAME_MODES, bosses: BOSSES, sim: 'wasm', renderer: 'webgl2', gfx: G,
     // draw one frame now (the tests read its pixels)

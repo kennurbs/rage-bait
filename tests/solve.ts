@@ -2359,8 +2359,12 @@ const run = ([onlyCourse, onlyLevel]) => {
         res = null; L.startQte({ mash: 4, time: 0.2, onWin: () => (res = 'win'), onFail: () => (res = 'fail') });
         R.step(30);
         chk('qte', res === 'fail', `running out of time gave ${res}`); }
-      // title buttons: PLAY / SETTINGS / LEADERBOARD / EXIT
+      // title buttons: PLAY / SETTINGS / LEADERBOARD / CREDITS / EXIT
       const G = R.game, calm0 = R.save.calm;
+      for (let i = 0; i < R.TITLE_BTNS.length; i++) {
+        const b = R.titleBtn(i), tw = R.gfx.text(R.TITLE_BTNS[i].label, -999, -999, 16);
+        chk('title', tw <= b.w - 16, `title button ${R.TITLE_BTNS[i].label} overflows (${tw} > ${b.w - 16})`);
+      }
       G.state = 'title'; G.tSel = 0; R.key('Enter');
       chk('title', G.state === 'mode', 'PLAY did not open the mode screen');
       G.state = 'title'; R.key('ArrowRight'); R.key('Enter');
@@ -2372,8 +2376,20 @@ const run = ([onlyCourse, onlyLevel]) => {
       R.key('ArrowRight'); R.key('Enter');
       chk('title', G.state === 'knights' && G.kBack === 'title', 'LEADERBOARD did not open');
       R.key('Escape'); R.key('ArrowRight'); R.key('Enter');
+      chk('title', G.state === 'credits' && G.creditsBack === 'title', 'CREDITS did not open');
+      for (const ct of [0.5, 10, 20, 30]) { G.time = ct; R.stepCredits(0.5); R.draw(); }
+      R.key('Escape');
+      chk('title', G.state === 'title', 'CREDITS did not return to title');
+      R.key('ArrowRight'); R.key('Enter');
       chk('title', G.state === 'title' && G.exitT === G.time, 'EXIT did not respond');
       G.exitT = -9;
+      // credits.txt parser & end-of-game -> credits flow
+      const parsedCreds = R.parseCredits('# HEAD\nline one\n\nline two\n');
+      chk('credits', parsedCreds.items.length === 4 && parsedCreds.items[0].kind === 'head' && parsedCreds.items[2].kind === 'gap', 'credits parser failed');
+      G.state = 'end'; R.key('Enter');
+      chk('credits', G.state === 'credits' && G.creditsBack === 'mode', 'end screen did not advance to credits');
+      R.stepCredits(120);
+      chk('credits', G.state === 'mode', 'credits did not return to mode after finishing');
       R.load(32, 'single'); let L = R.game.level;   // Lv 33: fake floors over spikes
       const fb = L.blocks.find((b) => !b.solid && !b.hidden && !b.ghost), p = L.players[0];
       p.x = fb.x + fb.w / 2 - 0.4; p.y = fb.y - p.h - 0.3; p.vx = p.vy = 0;
@@ -2520,11 +2536,13 @@ try {
       gl.readPixels(sx - 6, 270 - sy - 6, 12, 12, gl.RGBA, gl.UNSIGNED_BYTE, patch);
       let lit = 0;
       for (let i = 0; i < patch.length; i += 4) if (Math.abs(patch[i] - 5) > 3 || Math.abs(patch[i + 1] - 5) > 3 || Math.abs(patch[i + 2] - 14) > 3) lit++;
-      return { strikeOk, adminOk: inAdmin && unlockOk && backOk, darkOk: darkActive && lit === 0 };
+      const credRes = await fetch('./credits.txt');
+      const creditsOk = credRes.ok && R.parseCredits(await credRes.text()).items.length > 5;
+      return { strikeOk, adminOk: inAdmin && unlockOk && backOk, darkOk: darkActive && lit === 0, creditsOk };
     });
     res.push(
-      uiCheck.strikeOk && uiCheck.adminOk && uiCheck.darkOk
-        ? '[ui] 3-strikes, admin panel, and darkness clip: won'
+      uiCheck.strikeOk && uiCheck.adminOk && uiCheck.darkOk && uiCheck.creditsOk
+        ? '[ui] 3-strikes, admin panel, darkness clip, and credits.txt: won'
         : `[ui] failed ${JSON.stringify(uiCheck)}`
     );
 
