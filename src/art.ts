@@ -91,6 +91,31 @@ export const AREAS: Area[] = [
 ];
 export const areaOf = (idx: number): number => Math.min(AREAS.length - 1, Math.floor(idx / 10));
 
+// ---- single-player winding-path map waypoints (art px: 480x270, 10 nodes per area)
+export const MAP_NODES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+  [[48, 214], [112, 196], [92, 146], [166, 158], [198, 108], [262, 88], [322, 118], [306, 180], [382, 156], [428, 94]],
+  [[52, 92], [114, 118], [84, 174], [156, 206], [218, 168], [202, 108], [274, 92], [334, 134], [320, 196], [418, 168]],
+  [[50, 198], [116, 162], [102, 104], [176, 94], [218, 148], [186, 204], [268, 202], [312, 146], [372, 108], [428, 144]],
+  [[48, 208], [104, 160], [164, 190], [198, 128], [140, 88], [228, 80], [292, 120], [274, 186], [358, 174], [424, 100]],
+];
+const MAP_ENTRY: ReadonlyArray<readonly [number, number]> = [[14, 224], [14, 82], [14, 208], [14, 216]];
+const SAW_NODE_IDX: ReadonlyArray<readonly [number, number]> = [[3, 5], [0, 6], [3, 8], [1, 5]];
+export const MAP_SAWS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = SAW_NODE_IDX.map((pair, a) =>
+  pair.map((ni) => [MAP_NODES[a][ni][0], MAP_NODES[a][ni][1] + 22] as const)
+);
+
+export function mapCurve(area: number, seg: number, u: number): [number, number] {
+  const nodes = MAP_NODES[area], entry = MAP_ENTRY[area];
+  const p1 = seg < 0 ? entry : nodes[seg];
+  const p2 = seg < 0 ? nodes[0] : nodes[Math.min(nodes.length - 1, seg + 1)];
+  const p0 = seg <= 0 ? entry : nodes[seg - 1];
+  const p3 = seg < 0 ? nodes[1] : seg + 2 < nodes.length ? nodes[seg + 2] : nodes[nodes.length - 1];
+  const u2 = u * u, u3 = u2 * u;
+  const cr = (a: number, b: number, c: number, d: number): number =>
+    0.5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u2 + (-a + 3 * b - 3 * c + d) * u3);
+  return [cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])];
+}
+
 // the wall behind everything: bricks plus each area's set dressing
 function paintBg(n: number): HTMLCanvasElement {
   const A = AREAS[n];
@@ -158,6 +183,221 @@ function paintBg(n: number): HTMLCanvasElement {
     }
   });
 }
+// isometric winding fortress causeway for single-player level select, themed per area
+function paintMap(n: number): HTMLCanvasElement {
+  const A = AREAS[n], nodes = MAP_NODES[n];
+  return paint(LW, LH, (c) => {
+    // 1. area-matched backdrop
+    if (n === 0) {
+      for (let y = 0; y < 96; y++) {
+        const k = y / 96;
+        for (let x = 0; x < LW; x++) {
+          const band = k + (dith(x, y) - 0.5) * 0.2;
+          c.px(x, y, band < 0.35 ? '#0b0918' : band < 0.7 ? '#1a132e' : '#281c3c');
+          if (y < 76 && hash(x, y) < 0.008) c.px(x, y, hash(x + 7, y) < 0.3 ? '#ffe8b0' : '#d8d8f0', 0.85);
+        }
+      }
+      c.glow(392, 48, 28, '#ffe8b0', 0.22);
+      c.disc(392, 48, 13, '#efe6c8');
+      c.disc(388, 45, 3, '#cbc0a0'); c.disc(396, 52, 2, '#cbc0a0'); c.disc(395, 43, 1, '#cbc0a0');
+      for (let x = 0; x < LW; x += 6) {
+        const h = 14 + Math.round(hash(x, 11) * 18) + (x % 18 === 0 ? 8 : 0);
+        c.rect(x, 96 - h, 6, h, '#120e20');
+      }
+      c.rect(0, 96, LW, LH - 96, '#050408');
+      for (let y = 96; y < LH; y += 8) {
+        const fade = Math.max(0, 1 - (y - 96) / 110);
+        if (fade <= 0) break;
+        for (let x = (y / 8) % 2 ? -8 : 0; x < LW; x += 16) {
+          c.rect(x + 1, y + 1, 14, 6, '#14101c', fade * 0.55);
+        }
+      }
+    } else if (n === 1) {
+      c.rect(0, 0, LW, LH, '#06060c');
+      for (let y = 0; y < 164; y += 8) {
+        const fade = y < 110 ? 0.8 : Math.max(0, 1 - (y - 110) / 54) * 0.8;
+        for (let x = (y / 8) % 2 ? -8 : 0; x < LW; x += 16) {
+          c.rect(x + 1, y + 1, 15, 7, A.brick, fade);
+          c.rect(x + 1, y + 1, 15, 1, A.brickHi, fade);
+        }
+      }
+      for (const nx of [96, 240, 382]) {
+        c.rect(nx - 6, 44, 13, 11, '#08080e');
+        c.rect(nx - 4, 46, 9, 7, '#a8a490');
+        c.rect(nx - 3, 48, 2, 2, '#08080e'); c.rect(nx + 1, 48, 2, 2, '#08080e');
+      }
+      for (const [cx, len] of [[54, 44], [176, 36], [312, 48], [446, 38]]) {
+        for (let y = 24; y < 24 + len; y += 3) c.rect(cx + ((y / 3) % 2), y, 2, 2, '#3a3a4c', 0.7);
+      }
+      for (const [ox, sx] of [[0, 1], [LW - 1, -1]]) {
+        for (let k = 0; k < 20; k++) {
+          c.px(ox + sx * k, 32 + k, '#c8d0e0', 0.25);
+          if (k % 5 === 0) for (let j = 0; j < k; j++) c.px(ox + sx * j, 32 + k, '#c8d0e0', 0.14);
+        }
+      }
+      for (let y = 128; y < LH; y++) {
+        const f = Math.min(1, (y - 128) / 90);
+        for (let x = 0; x < LW; x++) if (dith(x, y) < f * 0.55) c.px(x, y, '#141c30', 0.45);
+      }
+    } else if (n === 2) {
+      c.rect(0, 0, LW, 132, A.mortar);
+      for (let y = 0; y < 132; y += 8) {
+        for (let x = (y / 8) % 2 ? -8 : 0; x < LW; x += 16) {
+          c.rect(x + 1, y + 1, 15, 7, A.brick, 0.85);
+          c.rect(x + 1, y + 1, 15, 1, A.brickHi, 0.85);
+        }
+      }
+      for (let x = 0; x < LW; x += 10) {
+        const st = 10 + Math.round(hash(x, 3) * 18);
+        c.rect(x, 28, 6, st, '#0b1c22'); c.rect(x + 2, 28 + st, 3, 6, '#142a30');
+      }
+      for (const [cx, cy, col] of [[78, 72, '#6ae0c0'], [246, 56, '#9a8cff'], [414, 70, '#6ae0c0']] as const) {
+        c.glow(cx, cy, 20, col, 0.28);
+        for (let k = 0; k < 3; k++) {
+          const h = 8 - k * 2;
+          for (let j = 0; j < h; j++) c.rect(cx - 4 + k * 4, cy - j, 2, 1, j > h - 3 ? '#ffffff' : col);
+        }
+      }
+      c.rect(0, 132, LW, 1, '#4aa0a0');
+      for (let y = 133; y < LH; y++) {
+        const col = y < 175 ? '#103a44' : y < 220 ? '#0b2b34' : '#071c24';
+        c.rect(0, y, LW, 1, col);
+        if ((y - 133) % 7 === 0) for (let x = 0; x < LW; x += 8) if (hash(x >> 3, y) < 0.35) c.rect(x, y, 6, 1, '#2a6a70', 0.65);
+      }
+    } else {
+      c.rect(0, 0, LW, 118, A.mortar);
+      for (let y = 0; y < 118; y += 8) {
+        for (let x = (y / 8) % 2 ? -8 : 0; x < LW; x += 16) {
+          c.rect(x + 1, y + 1, 15, 7, A.brick);
+          c.rect(x + 1, y + 1, 15, 1, A.brickHi);
+        }
+      }
+      for (const [x0, y0] of [[84, 34], [208, 42], [354, 32], [442, 48]]) {
+        let cx = x0;
+        for (let y = y0; y < y0 + 38; y++) {
+          cx += Math.round(hash(cx, y) * 2 - 1);
+          c.px(cx, y, '#ff6a1a'); c.add(cx + 1, y, '#ff4a10', 0.22); c.add(cx - 1, y, '#ff4a10', 0.22);
+        }
+      }
+      for (let y = 76; y < 118; y++) for (let x = 0; x < LW; x++) if (dith(x, y) < (y - 76) / 60) c.add(x, y, '#ff4a10', 0.16);
+      c.rect(0, 118, LW, 1, '#ff7828');
+      for (let y = 119; y < LH; y++) {
+        for (let x = 0; x < LW; x++) {
+          const v = hash(x >> 2, y >> 1);
+          c.px(x, y, v < 0.14 ? '#ffb43a' : v < 0.42 ? '#ff5a1a' : '#7a1c0c');
+        }
+      }
+    }
+
+    // 2. winding causeway road mask
+    const road = new Uint8Array(LW * LH);
+    const stampOval = (cx: number, cy: number, rx: number, ry: number): void => {
+      const x0 = Math.max(0, Math.floor(cx - rx)), x1 = Math.min(LW - 1, Math.ceil(cx + rx));
+      const y0 = Math.max(0, Math.floor(cy - ry)), y1 = Math.min(LH - 1, Math.ceil(cy + ry));
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y - cy) / ry;
+        for (let x = x0; x <= x1; x++) {
+          const dx = (x - cx) / rx;
+          if (dx * dx + dy * dy <= 1) road[y * LW + x] = 1;
+        }
+      }
+    };
+    for (let s = -1; s < nodes.length - 1; s++) {
+      for (let i = 0; i <= 48; i++) {
+        const [px, py] = mapCurve(n, s, i / 48);
+        stampOval(px, py, 14, 8);
+      }
+    }
+    nodes.forEach(([nx, ny], i) => stampOval(nx, ny, i === 9 ? 21 : 17, i === 9 ? 12 : 10));
+
+    // 3. vertical cliff / fortress wall extrusion below every bottom road edge
+    const wall = new Uint8Array(LW * LH);
+    const wallTop = new Int16Array(LW * LH);
+    for (let x = 0; x < LW; x++) {
+      for (let y = 0; y < LH; y++) {
+        if (!road[y * LW + x]) continue;
+        if (y + 1 < LH && road[(y + 1) * LW + x]) continue;
+        const depth = n >= 2 ? Math.max(44, (n === 2 ? 156 : 144) - y) : 48 + Math.round(hash(x >> 3, 99) * 8);
+        for (let k = 1; k <= depth && y + k < LH; k++) {
+          const yy = y + k;
+          if (road[yy * LW + x]) break;
+          wall[yy * LW + x] = 1;
+          wallTop[yy * LW + x] = y;
+        }
+      }
+    }
+    for (let y = 0; y < LH; y++) {
+      for (let x = 0; x < LW; x++) {
+        const idx = y * LW + x;
+        if (!wall[idx]) continue;
+        const leftOut = x === 0 || (!wall[idx - 1] && !road[idx - 1]);
+        const rightOut = x === LW - 1 || (!wall[idx + 1] && !road[idx + 1]);
+        const botOut = y === LH - 1 || (!wall[idx + LW] && !road[idx + LW]);
+        if (leftOut || rightOut || botOut) { c.px(x, y, '#0c080c'); continue; }
+        const relY = y - wallTop[idx];
+        const row = y >> 2, colX = (x + (row % 2 ? 4 : 0)) & 7;
+        const seam = (y & 3) === 0 || colX === 0;
+        if (seam) {
+          c.px(x, y, A.mortar);
+        } else {
+          const shade = relY > 34 || (relY > 22 && dith(x, y) < (relY - 22) / 24);
+          let pcol = shade ? A.brick : (y & 3) === 1 ? A.stone[1] : A.brickHi;
+          if (n === 0 && relY < 9 && hash(x >> 2, wallTop[idx]) < 0.25) pcol = A.top[relY < 4 ? 1 : 0];
+          if (n === 1 && relY < 4 && (x & 3) < 2) pcol = A.top[0];
+          if (n === 2 && relY < 7 && hash(x >> 2, 17) < 0.22) pcol = A.top[0];
+          if (n === 3 && relY > 12 && hash(x >> 1, y >> 2) < 0.08) pcol = '#ff6a1a';
+          c.px(x, y, pcol);
+        }
+        if (n === 2 && y === 132) c.px(x, y, '#6ae0c0');
+        if (n === 3 && y === 118) c.px(x, y, '#ffb43a');
+      }
+    }
+
+    // 4. dark arched tunnels in cliff faces for the spinning saws
+    for (const [sx, sy] of MAP_SAWS[n]) {
+      for (let dy = -11; dy <= 10; dy++) {
+        for (let dx = -10; dx <= 10; dx++) {
+          const xx = Math.round(sx + dx), yy = Math.round(sy + dy);
+          if (xx < 0 || xx >= LW || yy < 0 || yy >= LH || road[yy * LW + xx]) continue;
+          const arch = dy < 0 ? (dx / 10) ** 2 + (dy / 11) ** 2 : Math.abs(dx) / 10;
+          if (arch <= 0.72) c.px(xx, yy, '#0c080c');
+          else if (arch <= 1.0 && dy <= 4) c.px(xx, yy, arch > 0.88 ? A.stone[2] : A.stone[1]);
+        }
+      }
+    }
+
+    // 5. road flagstone deck, perimeter outline, and crenellated battlements
+    for (let y = 0; y < LH; y++) {
+      for (let x = 0; x < LW; x++) {
+        const idx = y * LW + x;
+        if (!road[idx]) continue;
+        const edge = x === 0 || x === LW - 1 || y === 0 || y === LH - 1 || !road[idx - 1] || !road[idx + 1] || !road[idx - LW] || !road[idx + LW];
+        if (edge) { c.px(x, y, '#0c080c'); continue; }
+        const tileEdge = (y % 6 === 0 && hash(x >> 3, y) < 0.55) || ((x + (Math.floor(y / 6) % 2) * 5) % 10 === 0 && hash(x, y >> 2) < 0.45);
+        c.px(x, y, tileEdge ? A.mortar : hash(x >> 2, y >> 2) < 0.25 ? A.stone[1] : A.stone[0]);
+      }
+    }
+    for (let y = 2; y < LH - 2; y++) {
+      for (let x = 2; x < LW - 2; x++) {
+        const idx = y * LW + x;
+        if (!road[idx]) continue;
+        const topEdge = !road[idx - LW], botEdge = !road[idx + LW];
+        if (!topEdge && !botEdge) continue;
+        const merlon = (x % 8) < 4;
+        if (topEdge) {
+          c.rect(x, y - 2, 1, 2, '#0c080c');
+          c.px(x, y - 1, A.stone[1]);
+          if (merlon) { c.rect(x, y - 4, 1, 2, A.stone[2]); c.px(x, y - 5, '#0c080c'); }
+        }
+        if (botEdge && !MAP_SAWS[n].some(([sx]) => Math.abs(x - sx) < 11)) {
+          c.rect(x, y, 1, 2, A.stone[1]);
+          if (merlon) { c.rect(x, y - 2, 1, 2, A.stone[2]); c.px(x, y - 3, '#0c080c'); }
+        }
+      }
+    }
+  });
+}
+
 // block faces: a repeating brick tile, and a ragged top edge (moss, bone, algae, lava) per area
 function paintTiles(n: number): { face: HTMLCanvasElement; top: HTMLCanvasElement } {
   const A = AREAS[n], [base, mid, hi] = A.stone;
@@ -227,6 +467,7 @@ const FX_USED = ['portal', 'portal-hot', 'poof', 'torch', 'torch-blue', 'torch-g
 const SAW_MAX = 32; // radii up to this (art px) are painted up front; bigger ones on first use
 export const art = {
   bg: [] as AtlasEntry[],
+  map: [] as AtlasEntry[],
   face: [] as AtlasEntry[],
   top: [] as AtlasEntry[],
   fx: {} as Record<string, AtlasEntry>,
@@ -260,8 +501,9 @@ export async function buildArt(g: Gfx): Promise<void> {
   const jobs: Array<{ src: TexImageSource; w: number; h: number; put: (e: AtlasEntry) => void }> = [];
   FX_USED.forEach((n, i) => jobs.push({ src: imgs[i], w: imgs[i].naturalWidth, h: imgs[i].naturalHeight, put: (e) => { art.fx[n] = e; } }));
   AREAS.forEach((_, n) => {
-    const bg = paintBg(n), t = paintTiles(n);
+    const bg = paintBg(n), mp = paintMap(n), t = paintTiles(n);
     jobs.push({ src: bg, w: bg.width, h: bg.height, put: (e) => { art.bg[n] = e; } });
+    jobs.push({ src: mp, w: mp.width, h: mp.height, put: (e) => { art.map[n] = e; } });
     jobs.push({ src: t.face, w: t.face.width, h: t.face.height, put: (e) => { art.face[n] = e; } });
     jobs.push({ src: t.top, w: t.top.width, h: t.top.height, put: (e) => { art.top[n] = e; } });
   });

@@ -11,7 +11,8 @@ import { GAME_OVER_GRACE, GUIDE_GRACE, Level, type LevelEnv } from './level';
 import {
   ADMIN_ITEMS, ADMIN_ROW, askName, BOARDS, boardTab, cleanName, drawAdmin, drawEnd, drawKnights, drawMode, drawName, drawSelect,
   drawSettings, drawTitle, hitR, initMenus, KBTN, knightRows, KROW, maxSelectScroll, modeHit, NAME_MAX, newKnight, openKnights,
-  renameKnight, SEL, selectHit, SETTINGS, settingsRow, TITLE_BTNS, titleBtn, updateSelectScroll,
+  renameKnight, SEL, selectAreaTabHit, selectBackHit, selectHit, SETTINGS, settingsRow, stepMapAnim, TITLE_BTNS, titleBtn,
+  updateSelectScroll,
 } from './menus';
 import { registerMultiMode } from './multi/mode';
 import { loadKnights, loadSave, persistKnights, persistSave, removeSave } from './save';
@@ -190,7 +191,7 @@ async function startGame(): Promise<void> {
     kTab: 0, kId: 0, kBack: 'title', kConfirm: null, kNote: '', name: '', nameFresh: false, nameFor: null,
     mode: 'single', modeSel: 0,
     level: null, idx: 0, sel: 0, scrollY: 0, targetScrollY: 0, message: null, streak: null, time: 0, strikes: 0, runDeaths: [0, 0],
-    loadToken: 0, cut: null,
+    loadToken: 0, cut: null, mapAnim: null,
     reached() { return Math.min(save.progress[this.mode] || 1, course(this.mode).length); },
     unlocked() { return admin.unlock ? course(this.mode).length : this.reached(); },
     clearInput() { pressed[0].clear(); pressed[1].clear(); },
@@ -224,10 +225,20 @@ async function startGame(): Promise<void> {
       const banner = { text: '3 STRIKES', t: 0, life: 2.6, sub: from === 0 && back === 0 ? 'back to level 1. again.' : `back to level ${back + 1}. progress deleted.` };
       if (this.level && this.idx === back) this.level.banner = banner;
     },
-    next() {
-      const n = this.idx + 1;
+    next(fresh = false) {
+      const from = this.idx, n = from + 1;
       if (n >= course(this.mode).length) playCut('ending', () => { this.state = 'end'; sfx.win(); });
-      else if (n % 10 === 0) playCut('area' + n / 10, () => this.start(n)); // down into the next area
+      else if (this.mode === 'single') {
+        const goMap = (): void => {
+          this.sel = n;
+          this.mapAnim = { from, to: n, t: 0, fresh, step: 0 };
+          this.state = 'select';
+          this.clearInput();
+          preloadNext(this.mode, from);
+        };
+        if (n % 10 === 0) playCut('area' + n / 10, goMap);
+        else goMap();
+      } else if (n % 10 === 0) playCut('area' + n / 10, () => this.start(n)); // down into the next area
       else this.start(n);
     },
   };
@@ -312,16 +323,29 @@ async function startGame(): Promise<void> {
       }
       if (code === 'KeyL') {
         sfx.click(); game.setMode(GAME_MODES[game.modeSel].id);
-        game.state = 'select'; game.sel = game.reached() - 1; updateSelectScroll(true);
+        game.mapAnim = null; game.state = 'select'; game.sel = game.reached() - 1; updateSelectScroll(true);
       }
       if (code === 'Escape') game.state = 'title';
     } else if (game.state === 'select') {
+      if (game.mapAnim) {
+        if (code === 'Escape') { game.mapAnim = null; sfx.click(); }
+        else if (go && game.mapAnim.t > 0.35) { const to = game.mapAnim.to; game.mapAnim = null; sfx.click(); game.start(to); }
+        return;
+      }
       const n = game.unlocked(), prevSel = game.sel;
-      if (code === 'ArrowRight' || code === 'KeyD') game.sel = Math.min(n - 1, game.sel + 1);
-      if (code === 'ArrowLeft' || code === 'KeyA') game.sel = Math.max(0, game.sel - 1);
-      if (code === 'ArrowDown' || code === 'KeyS') game.sel = Math.min(n - 1, game.sel + SEL.cols);
-      if (code === 'ArrowUp' || code === 'KeyW') game.sel = Math.max(0, game.sel - SEL.cols);
-      if (game.sel !== prevSel) { sfx.click(); updateSelectScroll(); }
+      if (game.mode === 'single') {
+        if (code === 'ArrowRight' || code === 'KeyD' || code === 'ArrowUp' || code === 'KeyW') game.sel = Math.min(n - 1, game.sel + 1);
+        if (code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowDown' || code === 'KeyS') game.sel = Math.max(0, game.sel - 1);
+        if (code === 'KeyE' || code === 'BracketRight') { const nextA = Math.min(3, areaOf(game.sel) + 1) * 10; if (nextA < n) game.sel = nextA; }
+        if (code === 'KeyQ' || code === 'BracketLeft') game.sel = Math.max(0, (areaOf(game.sel) - 1) * 10);
+        if (game.sel !== prevSel) sfx.click();
+      } else {
+        if (code === 'ArrowRight' || code === 'KeyD') game.sel = Math.min(n - 1, game.sel + 1);
+        if (code === 'ArrowLeft' || code === 'KeyA') game.sel = Math.max(0, game.sel - 1);
+        if (code === 'ArrowDown' || code === 'KeyS') game.sel = Math.min(n - 1, game.sel + SEL.cols);
+        if (code === 'ArrowUp' || code === 'KeyW') game.sel = Math.max(0, game.sel - SEL.cols);
+        if (game.sel !== prevSel) { sfx.click(); updateSelectScroll(); }
+      }
       if (go) { sfx.click(); game.start(game.sel); }
       if (code === 'Escape') game.state = 'mode';
     } else if (game.state === 'play' && game.level && game.level.cine) {
@@ -336,7 +360,7 @@ async function startGame(): Promise<void> {
         if (code === 'KeyR' && !L.won) { if (L.mode.players > 1) game.restart(); else L.kill(); }
         if (code === 'KeyN' && admin.unlock && !L.won && !L.over) L.win();
       }
-      if (code === 'Escape') { game.state = 'select'; game.sel = game.idx; updateSelectScroll(true); }
+      if (code === 'Escape') { game.mapAnim = null; game.state = 'select'; game.sel = game.idx; updateSelectScroll(true); }
     } else if (game.state === 'cutscene') {
       if (game.cut && game.cut.t > 0.5 && (go || code === 'Escape')) endCut(); // a short grace so a held jump doesn't skip it
     } else if (game.state === 'end') {
@@ -377,9 +401,18 @@ async function startGame(): Promise<void> {
       else if (y > VH - 70) onKey('KeyL');
       else if (y < 90) onKey('Escape');
     } else if (game.state === 'select') {
-      const i = selectHit(x, y);
-      if (i >= 0 && i < game.unlocked()) { game.sel = i; updateSelectScroll(); onKey('Enter'); }
-      else if (y < 90) onKey('Escape');
+      if (game.mapAnim) {
+        if (selectBackHit(x, y)) { game.mapAnim = null; sfx.click(); }
+        else if (game.mapAnim.t > 0.35) { const to = game.mapAnim.to; game.mapAnim = null; sfx.click(); game.start(to); }
+        return;
+      }
+      const tab = selectAreaTabHit(x, y);
+      if (tab >= 0 && tab * 10 < game.unlocked()) { game.sel = tab * 10; sfx.click(); }
+      else {
+        const i = selectHit(x, y);
+        if (i >= 0 && i < game.unlocked()) { game.sel = i; updateSelectScroll(); onKey('Enter'); }
+        else if (selectBackHit(x, y)) onKey('Escape');
+      }
     } else if (game.state === 'cutscene') { if (x > VW - 150 && y < 36) onKey('Enter'); }
     else if (game.state === 'play' && game.level && game.level.gameOver) { if (hitR(RETRY_BTN, x, y)) onKey('Enter'); }
     else if (game.state === 'play' && game.level && game.level.cine) onKey('Enter');
@@ -390,7 +423,16 @@ async function startGame(): Promise<void> {
   cv.addEventListener('wheel', (e: WheelEvent) => {
     if (game.state === 'select') {
       e.preventDefault();
-      game.targetScrollY = clamp(game.targetScrollY + Math.sign(e.deltaY) * 60, 0, maxSelectScroll());
+      if (game.mode === 'single') {
+        if (game.mapAnim) return;
+        const dir = Math.sign(e.deltaY);
+        if (dir) {
+          const nextA = clamp(areaOf(game.sel) + dir, 0, Math.floor((game.unlocked() - 1) / 10)) * 10;
+          if (nextA !== areaOf(game.sel) * 10) { game.sel = nextA; sfx.click(); }
+        }
+      } else {
+        game.targetScrollY = clamp(game.targetScrollY + Math.sign(e.deltaY) * 60, 0, maxSelectScroll());
+      }
     }
   }, { passive: false });
 
@@ -416,8 +458,9 @@ async function startGame(): Promise<void> {
     updateFx(dt);
     if (game.message) { game.message.t += dt; if (game.message.t > 1.6) game.message = null; }
     if (game.state === 'cutscene' && game.cut) { game.cut.t += dt; if (game.cut.t >= game.cut.s.dur) endCut(); }
+    if (game.state === 'select' && game.mapAnim) stepMapAnim(dt);
     const L = game.level;
-    music.want(game.state === 'play' && L ? (L.bosses.some((b) => !b.dead) ? 'boss' + areaOf(game.idx) : 'area' + areaOf(game.idx)) : game.state === 'cutscene' && game.cut ? ({ intro: 'title', ending: 'ending' } as Record<string, string>)[game.cut.s.id] || 'area' + game.cut.s.id.slice(4) : game.state === 'end' ? 'win' : 'title');
+    music.want(game.state === 'play' && L ? (L.bosses.some((b) => !b.dead) ? 'boss' + areaOf(game.idx) : 'area' + areaOf(game.idx)) : game.state === 'select' && game.mode === 'single' ? 'area' + areaOf(game.sel) : game.state === 'cutscene' && game.cut ? ({ intro: 'title', ending: 'ending' } as Record<string, string>)[game.cut.s.id] || 'area' + game.cut.s.id.slice(4) : game.state === 'end' ? 'win' : 'title');
 
     render();
     const fire = game.state === 'play' && !!L && !!L.players[0].laser; // the touch FIRE button, only while you hold the lazer
@@ -443,7 +486,7 @@ async function startGame(): Promise<void> {
 
   // deterministic hooks for automated tests (no effect on normal play)
   window.__ragebait = {
-    game, save, knights, key: onKey, useKnight, addKnight, deleteKnight, playCut,
+    game, save, knights, key: onKey, useKnight, addKnight, deleteKnight, playCut, stepMapAnim,
     keys: ctl[0], pressed: pressed[0], ctl, pressedAll: pressed, pollPads, consoleInput,
     levels: LEVELS, modes: GAME_MODES, bosses: BOSSES, sim: 'wasm', renderer: 'webgl2', gfx: G,
     // draw one frame now (the tests read its pixels)

@@ -413,6 +413,13 @@ declare global {
 }
 
 // the game controller (src/game.ts)
+export interface MapAnim {
+  from: number;
+  to: number;
+  t: number;
+  fresh: boolean;
+  step: number;
+}
 export interface Game {
   ckpt: { k: string; phase: number } | null; // { level key, phase } while a boss fight is under way (preview only)
   state: GameState;
@@ -441,6 +448,7 @@ export interface Game {
   runDeaths: [number, number];
   loadToken: number;
   cut: { s: CutScene; t: number; then: () => void } | null;
+  mapAnim: MapAnim | null;
   reached(): number;
   unlocked(): number;
   clearInput(): void;
@@ -448,7 +456,7 @@ export interface Game {
   start(idx: number, keepMessage?: boolean): void;
   restart(): void;
   strikeOut(): void;
-  next(): void;
+  next(fresh?: boolean): void;
 }
 // a 3D cutscene (src/cutscenes.ts)
 export interface CutScene {

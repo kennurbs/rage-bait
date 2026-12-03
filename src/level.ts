@@ -60,7 +60,7 @@ export interface GameRef {
   runDeaths: [number, number];
   restart(): void;
   strikeOut(): void;
-  next(): void;
+  next(fresh?: boolean): void;
 }
 export interface LevelEnv {
   save: SaveData;
@@ -926,9 +926,10 @@ export class Level {
     const p = this.cur;
     burst(p.x + p.w / 2, p.y + p.h / 2, C.portal, 40, 10);
     const prog = save.progress, n = LEVELS[this.mode.id].length;
+    const fresh = !admin.unlock && this.idx + 2 > prog[this.mode.id] && this.idx + 1 < n;
     if (!admin.unlock) save.best[this.mode.id] = Math.max(save.best[this.mode.id] || 1, Math.min(n + 1, this.idx + 2));
     if (!admin.unlock && this.idx + 2 > prog[this.mode.id]) prog[this.mode.id] = Math.min(n, this.idx + 2);
     this.env.persist();
-    this.wait(this.mode.players > 1 ? 1.8 : 1.0, () => game.next());
+    this.wait(this.mode.players > 1 ? 1.8 : 1.0, () => game.next(fresh));
   }
 }

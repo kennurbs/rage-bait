@@ -1,9 +1,9 @@
 // The menus: title, settings, knights (profiles + leaderboard), naming a knight, mode select, level select, admin,
 // and the end screen. Drawn with the stone panel() and the dimmed wall menuBg() from draw.ts.
-import { AREAS, areaOf } from './art';
+import { AREAS, areaOf, art, MAP_NODES, MAP_SAWS, mapCurve } from './art';
 import { C, P, TILE, VH, VW } from './constants';
-import { drawBg, drawFx, drawPlayer, menuBg, panel, skullIcon, text } from './draw';
-import { type Gfx, PX } from './gfx';
+import { drawBg, drawFx, drawPlayer, drawSaw, menuBg, panel, skullIcon, sn, text } from './draw';
+import { type Gfx, LH, LW, PX } from './gfx';
 import { clamp, GAME_MODES, LEVELS } from './helpers';
 import { KILLER } from './lines';
 import { dkey, type Knights, MAX_KNIGHTS } from './save';
@@ -26,7 +26,7 @@ export interface MenuCtx {
   useKnight(id: number): void;
   deleteKnight(id: number): boolean;
   onKey(code: string): void;
-  sfx: { click(): void };
+  sfx: { click(): void; pop(): void; reveal(): void };
   // the 3D castle behind the title (cutscenes.ts), or null without WebGL / three.js
   titleFrame(t: number): HTMLCanvasElement | null;
 }
@@ -89,7 +89,7 @@ export const ADMIN_ITEMS = [
     const { admin, game } = M;
     if (d) { admin.mode = (admin.mode + d + GAME_MODES.length) % GAME_MODES.length; return; }
     admin.unlock = true; game.setMode(GAME_MODES[admin.mode].id);
-    game.state = 'select'; game.sel = 0; updateSelectScroll(true);
+    game.mapAnim = null; game.state = 'select'; game.sel = 0; updateSelectScroll(true);
   } },
   { label: (): string => `unlock all levels: ${M.admin.unlock ? 'ON  (N skips a level)' : 'off'}`, act(): void { M.admin.unlock = !M.admin.unlock; } },
   { label: (): string => `god mode (traps can't kill): ${M.admin.god ? 'ON' : 'off'}`, act(): void { M.admin.god = !M.admin.god; } },
@@ -232,8 +232,26 @@ export function drawName(t: number): void {
   text(M.padCount() ? 'A ok · B cancel' : 'type a name · ENTER ok · ESC cancel', VW / 2, 350, 16, C.dim);
 }
 
-// ---- level select: a scrolling grid
+// ---- level select: winding isometric overworld for single-player, scrolling grid for 2-player modes
 export const SEL = { cols: 5, w: 120, h: 86, gapX: 24, gapY: 14, viewTop: 116, viewBottom: 404 };
+const MAP_BACK_BTN = { x: 14, y: 14, w: 96, h: 36 };
+const AREA_TABS = [0, 1, 2, 3].map((i) => ({ x: 708 + i * 60, y: 14, w: 56, h: 36 }));
+const MAP_BRAZIERS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+  [[28, 210], [132, 146], [296, 96], [408, 114]],
+  [[78, 92], [184, 186], [240, 88], [374, 166]],
+  [[82, 174], [140, 92], [234, 198], [344, 114]],
+  [[76, 176], [182, 76], [320, 168], [398, 120]],
+];
+const TRAIL_COL = ['#e0453a', '#6cc8ff', '#4be8c0', '#ff7828'];
+const BRAZIER_COL = [['#ff5a1a', '#ffae35'], ['#3a8cff', '#9bdcff'], ['#28b890', '#6ae0c0'], ['#ff4a10', '#ffd23f']];
+
+export function selectAreaTabHit(x: number, y: number): number {
+  if (M.game.mode !== 'single') return -1;
+  return AREA_TABS.findIndex((r) => hitR(r, x, y));
+}
+export function selectBackHit(x: number, y: number): boolean {
+  return M.game.mode === 'single' ? hitR(MAP_BACK_BTN, x, y) : y < 90;
+}
 const rowStep = (): number => SEL.h + SEL.gapY;
 export function maxSelectScroll(): number {
   const totalRows = Math.ceil(course(M.game.mode).length / SEL.cols);
@@ -246,12 +264,22 @@ function selectRect(i: number, scroll = 0): { x: number; y: number; w: number; h
   return { x: x0 + col * (SEL.w + SEL.gapX), y: SEL.viewTop + row * rowStep() - scroll, w: SEL.w, h: SEL.h };
 }
 export function selectHit(x: number, y: number): number {
+  if (M.game.mode === 'single') {
+    if (y < 64 || y > VH - 56) return -1;
+    const area = areaOf(M.game.sel), nodes = MAP_NODES[area];
+    for (let i = 0; i < nodes.length; i++) {
+      const dx = (x - nodes[i][0] * PX) / 34, dy = (y - nodes[i][1] * PX) / 24;
+      if (dx * dx + dy * dy <= 1) return area * 10 + i;
+    }
+    return -1;
+  }
   if (y < SEL.viewTop || y > SEL.viewBottom) return -1;
   for (let i = 0; i < course(M.game.mode).length; i++) if (hitR(selectRect(i, M.game.scrollY), x, y)) return i;
   return -1;
 }
 export function updateSelectScroll(instantly = false): void {
   const { game } = M;
+  if (game.mode === 'single') return;
   const row = Math.floor(game.sel / SEL.cols), step = rowStep();
   const visibleRows = Math.floor((SEL.viewBottom - SEL.viewTop + SEL.gapY) / step);
   const curScrollRow = Math.round(game.targetScrollY / step);
@@ -260,8 +288,208 @@ export function updateSelectScroll(instantly = false): void {
   game.targetScrollY = clamp(game.targetScrollY, 0, maxSelectScroll());
   if (instantly) game.scrollY = game.targetScrollY;
 }
+export function stepMapAnim(dt: number): void {
+  const anim = M.game.mapAnim;
+  if (!anim) return;
+  anim.t += dt;
+  const cross = areaOf(anim.from) !== areaOf(anim.to);
+  const walkStart = cross ? 0 : 0.35, unlockAt = cross ? 0.85 : 1.15;
+  const endAt = anim.fresh ? (cross ? 1.65 : 2.0) : (cross ? 1.35 : 1.55);
+  if (anim.t > walkStart && anim.t < unlockAt) {
+    const s = Math.floor(clamp((anim.t - walkStart) / (unlockAt - walkStart), 0, 1) * 5);
+    if (s > anim.step) { anim.step = s; M.sfx.click(); }
+  }
+  if (anim.t >= unlockAt && anim.step < 99) {
+    anim.step = 99;
+    M.sfx.reveal();
+    if (anim.fresh) M.sfx.pop();
+  }
+  if (anim.t >= endAt) {
+    const to = anim.to;
+    M.game.mapAnim = null;
+    M.game.start(to);
+  }
+}
+function drawOval(cx: number, cy: number, rx: number, ry: number, col: string): void {
+  for (let dy = -ry; dy <= ry; dy += PX) {
+    const k = dy / ry, hw = sn(rx * Math.sqrt(Math.max(0, 1 - k * k)));
+    if (hw > 0) R(cx - hw, cy + dy, hw * 2, PX, col);
+  }
+}
+function drawSingleSelect(t: number): void {
+  const { game, save, G } = M, anim = game.mapAnim;
+  const area = areaOf(game.sel), A = AREAS[area], nodes = MAP_NODES[area];
+  const unlocked = game.unlocked();
+  const cross = !!anim && areaOf(anim.from) !== areaOf(anim.to);
+  const walkStart = cross ? 0 : 0.35, unlockAt = cross ? 0.85 : 1.15;
+  const visibleUnlocked = anim && anim.fresh && anim.t < unlockAt ? Math.min(unlocked, anim.to) : unlocked;
+
+  G.image(art.map[area], 0, 0, LW, LH, 0, 0, VW, VH);
+
+  // spinning saws in cliff archways
+  MAP_SAWS[area].forEach(([sx, sy], i) => {
+    drawSaw({ x: (sx * PX) / TILE, y: (sy * PX) / TILE, r: 0.42, rot: t * (i % 2 ? -5 : 5) });
+  });
+
+  // flickering rampart braziers
+  const [f0, f1] = BRAZIER_COL[area];
+  MAP_BRAZIERS[area].forEach(([bx, by], i) => {
+    const x = sn(bx * PX), y = sn(by * PX), fl = Math.floor(t * 9 + i * 1.7) % 3;
+    R(x - 6, y, 12, 4, '#2a2430'); R(x - 4, y + 4, 8, 4, '#18141c'); R(x - 6, y - 2, 12, 2, '#6d6578');
+    R(x - 4, y - 8 - fl * 2, 8, 6 + fl * 2, f0);
+    R(x - 2, y - 10 - fl * 2, 4, 6, f1);
+    if (fl === 1) R(x - 2, y - 14, 2, 2, '#ffffff');
+  });
+
+  // area-specific living details
+  if (area <= 1) {
+    for (let i = 0; i < 2; i++) {
+      const bx = sn(((t * (28 + i * 12) + i * 240) % (VW + 80)) - 40);
+      const by = sn(112 + i * 38 + Math.sin(t * 4 + i * 2) * 14);
+      const wing = Math.floor(t * 10 + i * 3) % 2;
+      R(bx - 4, by, 8, 4, '#241828');
+      R(bx - 10, by + (wing ? -4 : 2), 6, 4, '#3a243e');
+      R(bx + 4, by + (wing ? -4 : 2), 6, 4, '#3a243e');
+      R(bx - 2, by, 2, 2, '#ff3b5c'); R(bx + 2, by, 2, 2, '#ff3b5c');
+    }
+  }
+  if (area === 0 || area === 2) {
+    const col = area === 0 ? '#4ed65c' : '#3ad6b0';
+    for (const i of [2, 6]) {
+      const sx = sn(nodes[i][0] * PX + (i === 2 ? -42 : 42)), sy = sn(nodes[i][1] * PX - 8 - Math.abs(Math.sin(t * 4 + i)) * 6);
+      R(sx - 6, sy, 12, 8, '#0c080c'); R(sx - 4, sy + 2, 8, 6, col);
+      R(sx - 2, sy + 4, 2, 2, '#0c080c'); R(sx + 2, sy + 4, 2, 2, '#0c080c');
+    }
+  }
+  if (area === 2) {
+    for (let i = 0; i < 4; i++) {
+      const rx = sn(((i * 230 + t * 22) % (VW - 80)) + 40), ry = sn(310 + i * 44);
+      G.alpha = 0.45; R(rx, ry, 28, 2, '#6ae0c0'); G.alpha = 1;
+    }
+  }
+  if (area === 3) {
+    for (let i = 0; i < 8; i++) {
+      const u = (t * 0.45 + i * 0.13) % 1, ex = sn(((i * 119) % (VW - 80)) + 40), ey = sn(VH - 58 - u * 180);
+      G.alpha = 1 - u; R(ex, ey, 4, 4, i % 2 ? '#ffb43a' : '#ff5a1a'); G.alpha = 1;
+    }
+    const cx = sn(nodes[9][0] * PX - 50), cy = sn(nodes[9][1] * PX - 22);
+    R(cx - 10, cy - 8, 20, 14, '#0c080c'); R(cx - 8, cy - 6, 16, 10, '#8a5a2b');
+    R(cx - 8, cy - 6, 16, 4, '#d89020'); R(cx - 2, cy - 2, 4, 4, '#ffe27a');
+  }
+
+  // dashed path connectors between nodes
+  const trailCol = TRAIL_COL[area];
+  for (let s = 0; s < nodes.length - 1; s++) {
+    const targetIdx = area * 10 + s + 1;
+    const walkSeg = !!anim && !cross && areaOf(anim.from) === area && anim.from === area * 10 + s;
+    const segK = walkSeg ? clamp((anim.t - walkStart) / (unlockAt - walkStart), 0, 1) : 1;
+    for (const u of [0.22, 0.36, 0.5, 0.64, 0.78]) {
+      const [px, py] = mapCurve(area, s, u);
+      const x = sn(px * PX), y = sn(py * PX);
+      const lit = targetIdx < visibleUnlocked || (walkSeg && u <= segK + 0.05);
+      R(x - 4, y - 3, 8, 6, '#0c080c');
+      R(x - 2, y - 2, 4, 4, lit ? trailCol : '#18141e');
+    }
+  }
+
+  // level medallions
+  const beatenAll = (save.best.single || 1) > 40;
+  for (let i = 0; i < nodes.length; i++) {
+    const idx = area * 10 + i, cx = sn(nodes[i][0] * PX), cy = sn(nodes[i][1] * PX);
+    const boss = i === 9, rx = boss ? 30 : 24, ry = boss ? 18 : 14;
+    const open = idx < visibleUnlocked;
+    const cleared = idx < visibleUnlocked - 1 || (idx === 39 && beatenAll);
+    const on = idx === game.sel && !anim;
+    const pulse = on && !save.calm ? Math.sin(t * 6) * 0.5 + 0.5 : 0;
+
+    drawOval(cx, cy + 4, rx + 2, ry + 2, '#0c080c');
+    if (on) drawOval(cx, cy, rx + 4, ry + 4, pulse > 0.5 ? '#ffe27a' : C.portal);
+    const rim = on ? '#ffe27a' : cleared ? '#d89020' : open ? A.title : '#322c3c';
+    drawOval(cx, cy, rx, ry, rim);
+    drawOval(cx, cy - 2, rx - 4, ry - 4, open ? (cleared ? '#4a3d4a' : '#2e2736') : '#18141e');
+
+    if (anim && anim.to === idx && anim.t >= unlockAt) {
+      const u = clamp((anim.t - unlockAt) / 0.55, 0, 1);
+      G.alpha = (1 - u) * (save.calm ? 0.5 : 1);
+      drawOval(cx, cy, sn(rx + u * 26), sn(ry + u * 16), '#ffe27a');
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        R(sn(cx + Math.cos(a) * (rx + u * 24)) - 2, sn(cy + Math.sin(a) * (ry + u * 16)) - 2, 4, 4, '#ffe27a');
+      }
+      G.alpha = 1;
+    }
+
+    if (open) {
+      text(String(idx + 1), cx, cy - 3, boss ? 18 : 16, on ? '#ffe27a' : cleared ? '#ffd23f' : C.text, 'center', null, '#0c080c');
+      if (boss) { R(cx - 6, cy - ry - 4, 12, 4, '#ffd23f'); R(cx - 6, cy - ry - 6, 4, 2, '#ffd23f'); R(cx + 2, cy - ry - 6, 4, 2, '#ffd23f'); }
+    } else {
+      padlock(cx, cy - 2, '#4a4352');
+    }
+  }
+
+  // knight avatar on current / marching node
+  let kx = nodes[clamp(game.sel - area * 10, 0, 9)][0], ky = nodes[clamp(game.sel - area * 10, 0, 9)][1];
+  let face = 1, vx = 0, dy = -Math.round(Math.abs(Math.sin(t * 3)) * 1.5);
+  if (anim && areaOf(anim.to) === area) {
+    const seg = cross ? -1 : anim.from - area * 10;
+    if (anim.t < walkStart) {
+      [kx, ky] = nodes[Math.max(0, anim.from - area * 10)];
+      dy = 0;
+    } else if (anim.t < unlockAt) {
+      const u = clamp((anim.t - walkStart) / (unlockAt - walkStart), 0, 1);
+      const eu = u * u * (3 - 2 * u);
+      [kx, ky] = mapCurve(area, seg, eu);
+      const [nx2] = mapCurve(area, seg, Math.min(1, eu + 0.04));
+      face = nx2 >= kx ? 1 : -1;
+      vx = 4;
+      dy = -Math.abs(Math.sin(u * Math.PI * 3)) * 5;
+    } else {
+      [kx, ky] = nodes[anim.to - area * 10];
+      const hopU = clamp((anim.t - unlockAt) / 0.35, 0, 1);
+      dy = -Math.sin(hopU * Math.PI) * 8;
+    }
+  }
+  drawPlayer(
+    { idx: 0, x: (kx * PX) / TILE - P.w / 2, y: (ky * PX - 8 + dy * PX) / TILE - P.h, w: P.w, h: P.h, sx: 1, sy: 1, face, vx, grounded: dy === 0 },
+    { g: 1, invert: false, t }
+  );
+  if (!anim) {
+    const mx = sn(kx * PX), my = sn(ky * PX - 44 + Math.sin(t * 5) * 4);
+    R(mx - 6, my, 12, 4, '#ffe27a'); R(mx - 4, my + 4, 8, 4, '#ffe27a'); R(mx - 2, my + 8, 4, 4, '#ffe27a');
+  }
+
+  // top & bottom bars
+  G.fill(0, 0, VW, 64, 'rgba(10,8,12,0.86)');
+  R(0, 62, VW, 2, A.stone[1]);
+  panel(MAP_BACK_BTN.x, MAP_BACK_BTN.y, MAP_BACK_BTN.w, MAP_BACK_BTN.h);
+  text('< ESC', MAP_BACK_BTN.x + MAP_BACK_BTN.w / 2, MAP_BACK_BTN.y + MAP_BACK_BTN.h / 2, 15, C.text);
+  text(`STAGE ${area + 1} · ${A.name}`, 406, 32, 20, A.title, 'center', null, '#0a080c');
+  AREA_TABS.forEach((r, i) => {
+    const tabOpen = i * 10 < unlocked;
+    panel(r.x, r.y, r.w, r.h, i === area, !tabOpen);
+    text(['I', 'II', 'III', 'IV'][i], r.x + r.w / 2, r.y + r.h / 2, 14, i === area ? C.portal : tabOpen ? C.text : C.dim);
+  });
+
+  G.fill(0, VH - 56, VW, 56, 'rgba(10,8,12,0.88)');
+  R(0, VH - 56, VW, 2, A.stone[1]);
+  if (anim) {
+    const def = LEVELS.single[anim.to];
+    const msg = anim.t >= unlockAt
+      ? (anim.fresh ? `UNLOCKED: ${anim.to + 1}. ${def.name.toUpperCase()}!` : `NEXT: ${anim.to + 1}. ${def.name.toUpperCase()}`)
+      : `STAGE CLEAR · MARCHING TO LEVEL ${anim.to + 1}...`;
+    text(msg, VW / 2, VH - 35, 18, anim.t >= unlockAt ? C.portal : C.text, 'center', null, '#0a080c');
+    text('ENTER / CLICK continue · ESC stay on map', VW / 2, VH - 14, 12, C.dim);
+  } else {
+    const s = LEVELS.single[game.sel], ld = save.levelDeaths[dkey('single', game.sel)] || 0;
+    text(`${game.sel + 1}. ${s ? s.name.toUpperCase() : ''}`, 24, VH - 35, 20, C.portal, 'left', null, '#0a080c');
+    skullIcon(VW - 120, VH - 41, C.danger);
+    text(String(ld), VW - 100, VH - 35, 16, C.danger, 'left');
+    text(M.padCount() ? '←/→ pick · A play · B back' : '←/→ pick · Q/E stage · ENTER play · ESC back', VW / 2, VH - 14, 12, C.dim);
+  }
+}
 export function drawSelect(t: number): void {
   const { game, save, G } = M;
+  if (game.mode === 'single') return drawSingleSelect(t);
   menuBg(t, areaOf(game.sel));
   text('PICK YOUR POISON', VW / 2, 45, 36, C.player, 'center', null, '#1a0408');
   text(`${GAME_MODES.find((m) => m.id === game.mode)!.name} · ESC back · ↑/↓/Wheel to scroll`, VW / 2, 82, 13, C.dim, 'center', null, '#0a080c');

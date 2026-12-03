@@ -2400,6 +2400,19 @@ const run = ([onlyCourse, onlyLevel]) => {
         chk('cutscene', G.state === 'cutscene' && !!G.cut && G.cut.s.id === 'area3', 'area3 cutscene did not start');
         for (const ct of [1.5, 4.5, 6.2, 8.0, 10.0]) { G.cut.t = ct; R.draw(); }
         R.key('Escape'); }
+      // single-player map menu: all 4 areas render cleanly, winning opens map unlock animation & proceeds, ESC keeps you on map
+      { const p0 = R.save.progress.single, b0 = R.save.best.single;
+        G.setMode('single'); G.state = 'select'; G.mapAnim = null;
+        for (const s of [0, 10, 20, 30]) { G.sel = s; R.draw(); }
+        R.load(0, 'single'); R.save.progress.single = 1; R.game.level.win(); R.step(140);
+        chk('map', G.state === 'select' && !!G.mapAnim && G.mapAnim.from === 0 && G.mapAnim.to === 1 && G.mapAnim.fresh, 'win did not open single-player unlock animation');
+        R.stepMapAnim(0.7); R.draw(); R.stepMapAnim(0.6); R.draw();
+        R.stepMapAnim(1.2);
+        chk('map', G.state === 'play' && G.idx === 1 && !G.mapAnim, `map animation did not start level 2 (state=${G.state}, idx=${G.idx})`);
+        R.load(0, 'single'); R.game.level.win(); R.step(140);
+        R.key('Escape');
+        chk('map', G.state === 'select' && !G.mapAnim && G.sel === 1, 'Escape during map animation did not keep player on map');
+        R.save.progress.single = p0; R.save.best.single = b0; }
     } catch (e) { bad.push(`knights: threw ${e.message}`); }
   }
   const s0 = JSON.parse(snap); R.save.deaths = s0[0]; R.save.levelDeaths = s0[1]; R.save.shame = s0[2];   // kill() above counted deaths
