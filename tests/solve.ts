@@ -2390,6 +2390,10 @@ const run = ([onlyCourse, onlyLevel]) => {
       chk('credits', G.state === 'credits' && G.creditsBack === 'mode', 'end screen did not advance to credits');
       R.stepCredits(120);
       chk('credits', G.state === 'mode', 'credits did not return to mode after finishing');
+      { G.state = 'cutscene'; G.cut = null; R.draw();
+        const gl = R.gfx.gl as WebGL2RenderingContext, px = new Uint8Array(4);
+        gl.readPixels(240, 135, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        chk('cutscene', px[0] === 0 && px[1] === 0 && px[2] === 0, `cutscene without active scene drew (${px[0]},${px[1]},${px[2]}) instead of blank`); }
       R.load(32, 'single'); let L = R.game.level;   // Lv 33: fake floors over spikes
       const fb = L.blocks.find((b) => !b.solid && !b.hidden && !b.ghost), p = L.players[0];
       p.x = fb.x + fb.w / 2 - 0.4; p.y = fb.y - p.h - 0.3; p.vx = p.vy = 0;

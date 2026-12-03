@@ -213,7 +213,7 @@ async function startGame(): Promise<void> {
       if (def && def.build) return this.enter(idx, keepMessage);
       loadLevel(modeId, idx).then(
         () => { if (this.loadToken === token && this.mode === modeId) this.enter(idx, keepMessage); },
-        () => { if (this.loadToken === token) this.message = { text: 'failed to load level', t: 0 }; }
+        () => { if (this.loadToken === token) { this.message = { text: 'failed to load level', t: 0 }; if (this.state === 'cutscene') this.state = 'mode'; } }
       );
     },
     restart() { this.level = new Level(this.idx, this.mode, env); this.clearInput(); },
@@ -320,7 +320,7 @@ async function startGame(): Promise<void> {
       if (go) {
         sfx.click(); game.setMode(GAME_MODES[game.modeSel].id);
         const i = game.reached() - 1;
-        if (i === 0) playCut('intro', () => game.start(0)); else game.start(i); // a fresh run opens at the castle
+        if (i === 0) { loadLevel(game.mode, 0).catch(() => {}); playCut('intro', () => game.start(0)); } else game.start(i); // a fresh run opens at the castle
       }
       if (code === 'KeyL') {
         sfx.click(); game.setMode(GAME_MODES[game.modeSel].id);
@@ -485,7 +485,7 @@ async function startGame(): Promise<void> {
     else if (game.state === 'play' && L) drawLevel(L);
     else if (game.state === 'cutscene' && game.cut) drawCut(game.cut);
     else if (game.state === 'credits') drawCredits(game.time);
-    else drawEnd(game.time);
+    else if (game.state === 'end') drawEnd(game.time);
     G.flush();
   }
   requestAnimationFrame(frame);
